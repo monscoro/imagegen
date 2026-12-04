@@ -21,6 +21,7 @@ function check(name, cond) {
 
 const pp = read("promptPreprocessor.ts");
 const tp = read("toolsProvider.ts");
+const vc = read("videoCost.ts");
 const types = read("types.ts");
 const ds = read("directiveStore.ts");
 const ls = read("libraryStore.ts");
@@ -134,16 +135,24 @@ check(
 // der Preis stillschweigend raus und die Zeile wirkt gratis.
 check(
   "Video-Preise ueberleben String-Zahlen",
-  tp.includes("function parsePollenRate") &&
-    tp.includes("parsePollenRate(cap.pricing?.completionVideoSeconds)")
+  vc.includes("function parsePollenRate") &&
+    vc.includes("parsePollenRate(cap.pricing?.completionVideoSeconds)")
 );
 // Auflösungsabhängige Tarife (pricing_variants) müssen in list_models sichtbar sein,
 // nicht nur die Default-Rate — sonst plant das LLM mit dem falschen Preis.
 check(
   "Video-Kosten nennen die Auflösungsstaffel (pricing_variants)",
-  tp.includes("function videoRatePoints") &&
-    tp.includes("function formatVideoPricing") &&
-    tp.includes("cap.pricing_variants")
+  vc.includes("function videoRatePoints") &&
+    vc.includes("function formatVideoPricing") &&
+    vc.includes("cap.pricing_variants")
+);
+// Die Tariflogik ist in ein eigenes Modul gewandert — der Guard prueft
+// weiter, dass der Aufrufer sie benutzt (sonst waere sie toter Code).
+check(
+  "toolsProvider nutzt die getestete Tariflogik (videoCost)",
+  tp.includes('from "./videoCost"') &&
+    tp.includes("formatVideoPricing(cap)") &&
+    tp.includes("estimateVideoCost(")
 );
 // Der Cooldown-Schutz ist nur so gut wie sein Zeitstempel: steht er erst im
 // Erfolgsfall, zaehlt ein fehlgeschlagener Call nicht und das Limit wird getrieben.

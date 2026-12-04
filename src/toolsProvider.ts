@@ -98,6 +98,7 @@ import {
   HF_DEFAULT_VIDEO_MODEL,
   type VideoTier,
 } from "./video";
+import { formatVideoPricing, estimateVideoCost } from "./videoCost";
 import { getModelCacheInfo } from "./modelCache";
 import {
   getAllDirectives,
@@ -140,116 +141,10 @@ async function loadPollinationsCapabilities(): Promise<
  * Totale Video-Rows aus dem Live-Katalog (/video/models): eine Zeile pro Modell,
  * Aliase deduped. Absichtlich schlank — Dauer/Resolution/Caps/Preis in EINER
  * Beschreibungszeile, damit die Liste nicht pro Modell explodiert.
+ *
+ * Die Tarif-Auswertung (Basisrate + pricing_variants) liegt in videoCost.ts —
+ * dort auch funktional getestet (scripts/check-video-costs.js).
  */
-/**
- * Pollinations liefert `pricing.completionVideoSeconds` je nach Endpunkt als
- * Zahl ODER als String ("0.01"). Ohne Ueberleitung wuerde der String-Vorrat
- * stillschweigend als "kein Preis" behandelt — die Zeile stellte sich gratis
- * dar, der Call kostet trotzdem. Deshalb: erst parse, dann entscheiden.
- */
-function parsePollenRate(raw: unknown): number | undefined {
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : undefined;
-  if (typeof raw !== "string") return undefined;
-  const n = Number(raw.trim());
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
-}
-
-/** Kompakter Tarif: 0.021021 → 0.021, 0.0099225 → 0.00992. */
-function formatPollenRate(rate: number): string {
-  return String(Number(rate.toPrecision(3)));
-}
-
-/**
- * Alle pollen/s-Punkte eines Video-Modells: Basisrate (Label aus
- * pricing_default_label, sonst "default") plus pricing_variants je Auflösung.
- * Dedupliziert nach Label und nach Preis sortiert, damit eine Zeile genügt.
- */
-function videoRatePoints(
-  cap: PollinationsVideoModelCapabilities
-): { label: string; rate: number }[] {
-  const byLabel = new Map<string, { label: string; rate: number }>();
-  const add = (rawLabel: unknown, rawRate: unknown) => {
-    const rate = parsePollenRate(rawRate);
-    const label = typeof rawLabel === "string" ? rawLabel.trim() : "";
-    if (rate === undefined || !label) return;
-    const key = label.toLowerCase();
-    if (!byLabel.has(key)) byLabel.set(key, { label, rate });
-  };
-  const baseRate = parsePollenRate(cap.pricing?.completionVideoSeconds);
-  // Ohne pricing_default_label aber mit genau einer Auflösung ist diese Auflösung
-  // der Default — dann ist "@720p" konkreter als ein nichtssagendes "default".
-  const baseLabel =
-    cap.pricing_default_label ||
-    (cap.resolutions?.length === 1 ? cap.resolutions[0] : "default");
-  add(baseLabel, baseRate);
-  for (const variant of cap.pricing_variants ?? []) {
-    add(variant.label ?? variant.name, variant.pricing?.completionVideoSeconds);
-  }
-  return [...byLabel.values()].sort((a, b) => a.rate - b.rate);
-}
-
-/** Preiszeile für list_models: exakter Tarif oder die volle Auflösungsstaffel. */
-function formatVideoPricing(cap: PollinationsVideoModelCapabilities): string {
-  const points = videoRatePoints(cap);
-  if (points.length === 0) {
-    const resolutions = (cap.resolutions ?? []).join("/");
-    return resolutions
-      ? `provider-billed (${resolutions}; no fixed pollen/s)`
-      : "provider-billed (no fixed pollen/s)";
-  }
-  if (points.length === 1) {
-    const only = points[0];
-    return only.label.toLowerCase() === "default"
-      ? `${formatPollenRate(only.rate)} pollen/s`
-      : `${formatPollenRate(only.rate)} pollen/s @${only.label}`;
-  }
-  const detail = points.map((p) => `${p.label} ${formatPollenRate(p.rate)}`).join(", ");
-  return `${formatPollenRate(points[0].rate)}–${formatPollenRate(points[points.length - 1].rate)} pollen/s (${detail})`;
-}
-
-/**
- * Kostenschätzung für generate_video: nutzt den Tarif der tatsächlich
- * gewählten Auflösung, sonst die Basisrate, sonst ehrlich "provider-billed".
- * Gerechnet wird nur mit erfolgreich gerenderten Clips.
- */
-function estimateVideoCost(
-  cap: PollinationsVideoModelCapabilities | undefined,
-  opts: { rendered: number; requested: number; duration: number | null; resolution: string | null }
-): string {
-  const clipLabel =
-    `${opts.rendered} clip(s)` +
-    (opts.rendered < opts.requested ? ` (von ${opts.requested} angeforderten)` : "");
-  const seconds = opts.duration !== null ? `${opts.duration}s` : "the clip length";
-  const res = opts.resolution ? ` @${opts.resolution}` : "";
-  const lookup = cap ? videoRatePoints(cap) : [];
-  const wanted = opts.resolution?.toLowerCase();
-  const exact = wanted ? lookup.find((p) => p.label.toLowerCase() === wanted) : undefined;
-  const fallback =
-    lookup.find((p) => p.label.toLowerCase() === "default") ??
-    (lookup.length === 1 ? lookup[0] : undefined);
-  const point = exact ?? fallback;
-  if (point && opts.duration !== null) {
-    const total = point.rate * opts.duration * opts.rendered;
-    const at = point.label.toLowerCase() === "default" ? res : ` @${point.label}`;
-    return (
-      `${clipLabel} × ${seconds} × ${formatPollenRate(point.rate)} pollen/s${at} ` +
-      `= ~${formatPollenRate(total)} pollen`
-    );
-  }
-  if (lookup.length > 1 && opts.duration !== null) {
-    const range =
-      `${formatPollenRate(lookup[0].rate)}–${formatPollenRate(lookup[lookup.length - 1].rate)} pollen/s`;
-    return (
-      `${clipLabel} × ${seconds}${res} — rate depends on resolution (${range}); ` +
-      "see list_models source='video'"
-    );
-  }
-  return (
-    `${clipLabel} × ${seconds}${res} — provider-billed (no fixed pollen/s); ` +
-    "see list_models source='video'"
-  );
-}
-
 function buildPollinationsVideoRows(
   caps: Map<string, PollinationsVideoModelCapabilities> | null
 ): ModelInfo[] {

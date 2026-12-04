@@ -8,7 +8,8 @@
     "push": "lms push",
     "build": "tsc",
     "test:guard": "node scripts/check-inclination-video-guard.js",
-    "test:scope": "npm run build && node scripts/check-inclination-scope.js"
+    "test:scope": "npm run build && node scripts/check-inclination-scope.js",
+    "test:costs": "npm run build && node scripts/check-video-costs.js"
   },
   "keywords": [
     "lmstudio",
