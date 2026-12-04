@@ -283,7 +283,7 @@ Seven curated picks, each with its own role — cheapest per role rather than "e
 |---|---|---|---|---|
 | `black-forest-labs/flux.1-schnell` | `flux` | free | 0.002 | T2I default, most used of all models |
 | `black-forest-labs/flux.1-kontext-pro` | `kontext` | free | 0.03 | most precise `image_edit`, 1 ref, **strict filter** |
-| `x-ai/grok-imagine-image-2.0` | — | paid | 0.06 | edit default, few filters, 3 refs, `quality` param |
+| `x-ai/grok-imagine-image-2.0` | `grok-imagine-image-2.0` | paid | 0.04–0.08 (je nach `quality`/size) | edit default, few filters, 3 refs, `quality` param |
 | `black-forest-labs/flux.2-klein-4b` | `klein`, `flux-klein` | free | 0.005 | cheapest multi-reference, 10 refs |
 | `openai/gpt-image-2` | `gpt-image-2` | paid | token-based | most capable, 16 refs, best prompt adherence |
 | `bytedance/seedream-5.0-lite` | `seedream5` | paid | 0.035 | high-res from 1920², 14 refs, **strict filter** |
@@ -300,7 +300,7 @@ Everything else (e.g. `black-forest-labs/flux.2-pro`, `ideogram-v4-turbo` for te
 | `flux.2-flex` | 10 | 0.0375 | typography and small-detail preservation |
 | `flux.2-max` | 8 | 0.03 | strongest edit consistency and prompt following |
 
-Two limits the catalog number doesn't show, so they are carried in a `note` field on the affected rows: Black Forest Labs caps the **API at 8 slots** (`input_image` … `input_image_8`) — the "up to 10" figure is the playground UI. And `[pro]`/`[max]` share a **9MP input+output budget**: 8 references only fit at 1MP output, at 2MP only 7. `flux.2-flex` and `flux.2-max` also show 0 requests on Pollinations, i.e. they are listed but unproven.
+Two limits the catalog number doesn't show, so they are carried in a `note` field on the affected rows: Black Forest Labs caps the **API at 8 slots** (`input_image` … `input_image_8`) — the "up to 10" figure is the playground UI. And `[pro]`/`[max]` share a **9MP input+output budget**: 8 references only fit at 1MP output, at 2MP only 7. `flux.2-flex` runs healthy on Pollinations while `flux.2-max` currently reports `status: down` - check `list_models source="pollinations"` before relying on either.
 
 ---
 

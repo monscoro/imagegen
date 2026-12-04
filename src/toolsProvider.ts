@@ -804,7 +804,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         PARAMETERS:
         • prompt: descriptive text — subject, style, lighting, mood, quality terms.
         • width/height: pollinations only. POST needs BOTH (a single dimension is ignored).
-          Sizes do NOT change the price — Pollinations bills flat per image.
+          Sizes do NOT change the price — Pollinations bills flat per image - except grok-imagine-image-2.0, which has a quality/size price ladder (0.04-0.08).
         • seed: POST never sends seed — any seed value is ignored (note in result).
         • quality: only for gptimage/grok-imagine-image-2.0 family; ignored otherwise.
         • negative_prompt: HF only, ignored with pollinations.
@@ -812,7 +812,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
 
         COST vs CAPABILITY (plan before rendering — every call bills):
         • Pollinations image prices are FLAT per image (flux ~0.002, klein ~0.005,
-          kontext ~0.03, seedream ~0.035, grok-2.0 ~0.06 pollen; gpt-image-2/gemini
+          kontext ~0.03, seedream ~0.035, grok-2.0 0.04-0.08 pollen je nach quality/size; gpt-image-2/gemini
           token-based). Smaller sizes do NOT save money. Live costs: list_models.
         • Cheap models fail complex scenes: flux.1-schnell is for simple/fast drafts,
           NOT for multi-figure choreography, fine hands, or dense fashion-editorial —

@@ -28,10 +28,10 @@ import { getCacheFile } from "./cachePaths";
  * aufwand durch uns und ohne die Liste hier aufzublähen.
  *
  * Rollen der kuratierten Auswahl (Preise = pollen pro Bild, live geprüft):
- * - `black-forest-labs/flux.1-schnell`: T2I-Standard, ~0.002, gratis, Default
- * - `black-forest-labs/flux.1-kontext-pro`: präziseste Edits, 1 Referenz, gratis, STRENGE Filter
+ * - `black-forest-labs/flux.1-schnell`: T2I-Standard, ~0.002, kein paid_only, Default
+ * - `black-forest-labs/flux.1-kontext-pro`: präziseste Edits, 1 Referenz, ~0.03, STRENGE Filter
  * - `x-ai/grok-imagine-image-2.0`: Default-Edit, wenige Filter, quality-Parameter, bis 3 Refs
- * - `black-forest-labs/flux.2-klein-4b`: günstigstes Multi-Referenz, ~0.005, 10 Refs, gratis
+ * - `black-forest-labs/flux.2-klein-4b`: günstigstes Multi-Referenz, ~0.005, 10 Refs, kein paid_only
  * - `openai/gpt-image-2`: 16 Referenzen, beste Prompt-Treue, token-basiert
  * - `bytedance/seedream-5.0-lite`: ab 1920x1920, 14 Refs, paid_only, STRENGE Filter
  * - `google/gemini-3-pro-image`: bis 4K, 14 Refs, token-basiert
@@ -53,13 +53,11 @@ export const POLLINATIONS_DEFAULT_MODEL = "black-forest-labs/flux.1-schnell";
  */
 export const POLLINATIONS_DEFAULT_EDIT_MODEL = "x-ai/grok-imagine-image-2.0";
 
-export const POLLINATIONS_ANON_COOLDOWN_MS = 15_000;
-
 export const POLLINATIONS_KNOWN_MODELS: ModelInfo[] = [
   {
     id: "black-forest-labs/flux.1-schnell",
     description:
-      "FLUX.1 Schnell — T2I-Standard, ~0.002 pollen/Bild, gratis, mit Abstand am " +
+      "FLUX.1 Schnell — T2I-Standard, ~0.002 pollen/Bild (kein paid_only), mit Abstand am " +
       "häufigsten genutzten Modell. Kein Bild-Input (kein image_edit). Alias: flux.",
     style: "photorealistic, artistic",
     speed: "fast",
@@ -70,7 +68,7 @@ export const POLLINATIONS_KNOWN_MODELS: ModelInfo[] = [
   {
     id: "black-forest-labs/flux.1-kontext-pro",
     description:
-      "FLUX.1 Kontext Pro — präzises image_edit mit EINER Referenz, gratis: hält " +
+      "FLUX.1 Kontext Pro — präzises image_edit mit EINER Referenz, 0.03 pollen/Bild: hält " +
       "Pose, Komposition und Identität zuverlässig und folgt komplexen Edit-" +
       "Anweisungen am genauesten. ACHTUNG: strenge Content-Filter, Fashion-Editorial " +
       "mit intakten Details wird als Sexual_Prompt geflaggt — gefilterte Edits kosten " +
@@ -92,13 +90,13 @@ export const POLLINATIONS_KNOWN_MODELS: ModelInfo[] = [
     speed: "medium",
     access: "pro",
     source: "pollinations",
-    cost: "~0.06 pollen",
+    cost: "~0.04–0.08 pollen je nach quality/size (medium: ~0.08)",
   },
   {
     id: "black-forest-labs/flux.2-klein-4b",
     description:
       "FLUX.2 Klein 4B — mit Abstand günstigstes MULTI-Referenz-Modell: ~0.005 " +
-      "pollen/Bild, gratis, bis 10 Referenzen. Teil der FLUX.2-Familie, in der ALLE " +
+      "pollen/Bild (kein paid_only), bis 10 Referenzen. Teil der FLUX.2-Familie, in der ALLE " +
       "Varianten Multi-Image können: pro (Qualität, 8), flex (Typografie, 10), " +
       "max (Konsistenz, 8) — die Geschwister stehen in catalog_extras. " +
       "Die Wahl für viele Bildvarianten.",
@@ -208,23 +206,6 @@ export function isQualitySupportedModel(modelId: string): boolean {
 }
 
 /**
- * Modelle mit dokumentiertem seed-Support (APIDOCS).
- * flux.1-schnell, z-image-turbo, seedream-4.0, flux.2-klein-4b.
- * Andere Modelle ignorieren seed auch auf GET.
- */
-const SEED_SUPPORTED_HINTS = [
-  "flux.1-schnell",
-  "z-image-turbo",
-  "seedream-4.0",
-  "flux.2-klein-4b",
-];
-
-export function isSeedSupportedModel(modelId: string): boolean {
-  const m = modelId.toLowerCase();
-  return SEED_SUPPORTED_HINTS.some((h) => m.includes(h));
-}
-
-/**
  * Baut den Request-Body für die neue gen.pollinations.ai API.
  * POST /v1/images/generations mit Bearer-Auth.
  *
@@ -273,29 +254,6 @@ export function buildPollinationsPostBody(opts: PollinationsGenerateOptions): {
   }
 
   return { url, headers, body, qualityDropped };
-}
-
-/**
- * Baut die GET-URL auf dem aktuellen Host gen.pollinations.ai (auch anonym nutzbar).
- * Unterstützt einzelne width/height UND seed (im Gegensatz zum POST-Body).
- */
-export function buildPollinationsGenGetUrl(opts: PollinationsGenerateOptions): string {
-  const base = `https://gen.pollinations.ai/image/${encodeURIComponent(opts.prompt)}`;
-  const params = new URLSearchParams();
-  params.set("model", opts.model || POLLINATIONS_DEFAULT_MODEL);
-  if (opts.width) params.set("width", String(opts.width));
-  if (opts.seed !== undefined) params.set("seed", String(opts.seed));
-  if (opts.height) params.set("height", String(opts.height));
-  if (opts.quality && isQualitySupportedModel(opts.model || POLLINATIONS_DEFAULT_MODEL)) {
-    params.set("quality", opts.quality);
-  }
-  params.set("safe", "false");
-  params.set("private", "true");
-  if (opts.apiKey) {
-    params.set("key", opts.apiKey);
-    params.set("nologo", "true");
-  }
-  return `${base}?${params.toString()}`;
 }
 
 export interface PollinationsEditImage {
@@ -745,7 +703,8 @@ const CATALOG_NOTES: Record<string, string> = {
     "Text-im-Bild-Rolle von ideogram). 10 Refs laut Katalog, ueber BFL-API sind es 8.",
   "black-forest-labs/flux.2-max":
     "FLUX.2-Familie — staerkste Edit-Konsistenz und Prompt-Treue der Linie. " +
-    "9MP-Budget wie pro. Auf Pollinations bisher 0 Requests, ungetestet.",
+    "9MP-Budget wie pro. Auf Pollinations aktuell status 'down' — vor Nutzung " +
+    "den Health-Status in list_models source='pollinations' pruefen.",
 };
 
 export interface PollinationsReferenceSupport {
@@ -993,12 +952,4 @@ export function detectImageMime(buffer: Buffer): string {
     return "image/webp";
   }
   return "application/octet-stream";
-}
-
-/**
- * @deprecated Host image.pollinations.ai ist deprecated (502-anfällig).
- * Nutze buildPollinationsGenGetUrl für GET bzw. buildPollinationsPostBody für POST.
- */
-export function buildPollinationsUrl(opts: PollinationsGenerateOptions): string {
-  return buildPollinationsGenGetUrl(opts);
 }
