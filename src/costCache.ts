@@ -27,7 +27,7 @@ const HF_COSTS: Record<string, CostEntry> = {
   "black-forest-labs/FLUX.1-dev": { cost: "free (license needed)" },
   "black-forest-labs/FLUX.2-dev": { cost: "free (license needed)" },
   "Qwen/Qwen-Image-2512": { cost: "free" },
-  "Tongyi-MAI/Z-Image-Turbo": { cost: "free" },
+  "fal/FLUX.2-dev-Turbo": { cost: "free" },
   "Qwen/Qwen-Image-Edit": { cost: "free" },
 };
 

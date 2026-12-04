@@ -8,10 +8,10 @@ import { type ModelInfo } from "./types";
  * macht. `curation_note` nennt den Grund — die Auswahl ist begruendet, kein
  * Superlativ.
  *
- * HF: zwei konfigurierte Defaults (Qualitaet) + drei Apache-2.0-Modelle ohne
- * Gate (kuenstlerische Freiheit, kommerziell nutzbar). Modellklassen ohne
- * eigene Rolle (Legacy-SDXL, SD3.5, reine Turbo-/Krea-Varianten) liegen
- * weiterhin in den Live-Listen — die Kuratierung ist bewusst klein.
+ * HF: zwei konfigurierte Defaults (Qualität) + zwei ungated Apache-Modelle
+ * (künstlerische Freiheit) + ein aktueller providergetragener T2I-Zweig.
+ * Modellklassen ohne eigene Rolle (Legacy-SDXL, SD3.5, reine Turbo-/Krea-Varianten)
+ * liegen weiterhin in den Live-Listen — die Kuratierung ist bewusst klein.
  */
 export const CURATED_MODELS: ModelInfo[] = [
   {
@@ -61,18 +61,17 @@ export const CURATED_MODELS: ModelInfo[] = [
       "Qwen-Image auf HF mit Live-Providern (kein Qwen-Image-2 dort verfügbar).",
   },
   {
-    id: "Tongyi-MAI/Z-Image-Turbo",
+    id: "fal/FLUX.2-dev-Turbo",
     description:
-      "Z-Image-Turbo — schnelle Turbo-Variante für iterative Sessions: viele Posen- und " +
-      "Styling-Varianten in kurzer Zeit. Apache 2.0.",
+      "FLUX.2-dev-Turbo — aktueller T2I-Zweig der FLUX.2-Familie, von fal-ai betrieben: " +
+      "Turbo-Variante für schnelle FLUX.2-Ergebnisse mit zwei Live-Providern.",
     style: "photorealistic, artistic",
     speed: "fast",
     access: "free",
     source: "curated",
-    license: "Apache 2.0",
     curation_note:
-      "Freiheit + Tempo: Apache 2.0 ohne Gate, fal-ai + wavespeed live, ~5.4k Likes, " +
-      "Repo 2026-01 aktualisiert. Schnelle Iteration ohne Lizenzbremse.",
+      "Aktueller, aufrufbarer T2I-Zweig (fal-ai + wavespeed live, ~383 Likes, 2026-11 geprüft). " +
+      "Ersetzt Z-Image-Turbo als schnelle, providergetragene Alternative ohne Gate — nicht lokal gebunden.",
   },
   {
     id: "Qwen/Qwen-Image-Edit",

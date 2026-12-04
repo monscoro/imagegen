@@ -12,8 +12,8 @@ export const pluginConfigSchematics = createConfigSchematics()
     subtitle:
       "HuggingFace model ID for text-to-image generation. " +
       "Default: black-forest-labs/FLUX.1-dev (free via Inference Providers, good quality). " +
-      "Alternatives: Qwen/Qwen-Image-2512 (Apache 2.0, text rendering), Tongyi-MAI/Z-Image-Turbo " +
-      "(fast, Apache 2.0). Use list_models tool to see all options.",
+      "Alternatives: Qwen/Qwen-Image-2512 (Apache 2.0, text rendering), fal/FLUX.2-dev-Turbo " +
+      "(fast, current FLUX.2 branch). Use list_models tool to see all options.",
   }, "black-forest-labs/FLUX.1-dev")
   .field("defaultEditModel", "string", {
     displayName: "Default Edit Model",

@@ -273,7 +273,7 @@ arrivals stay in the live lists; they are not hand-picked recommendations.
 | `black-forest-labs/FLUX.1-dev` | Default T2I: quality, ~16k likes, fal-ai + wavespeed, 42k LoRAs (license needed) | pro |
 | `black-forest-labs/FLUX.2-dev` | **Edit default**: 32B I2I, fal-ai + wavespeed, 2026-11 (license needed) | pro |
 | `Qwen/Qwen-Image-2512` | Ungated Apache 2.0, text rendering, fal-ai + wavespeed | free |
-| `Tongyi-MAI/Z-Image-Turbo` | Ungated Apache 2.0, fast iteration, 2026-01, fal-ai + wavespeed | free |
+| `fal/FLUX.2-dev-Turbo` | Current T2I branch of FLUX.2, fast, fal-ai + wavespeed live | free |
 | `Qwen/Qwen-Image-Edit` | Ungated Apache 2.0 edit alternative, I2I verified | free |
 
 **Pollinations models** (via `list_models source="pollinations"`, requires API key):
