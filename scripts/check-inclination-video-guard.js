@@ -223,8 +223,8 @@ check(
     pp.includes("setPredictionScopeKey")
 );
 check(
-  "Tools binden den Stack (SDK reicht Working Dir nicht durch)",
-  tp.includes("INCLINATION_TOOLS") && tp.includes("bindInclinationScope()")
+  "Tools binden den Stack an den Session-Controller (mit Working Dir)",
+  tp.includes("INCLINATION_TOOLS") && tp.includes("bindInclinationScope(ctl")
 );
 check(
   "globaler Altstand wird verworfen (kein Erben zwischen Buckets)",

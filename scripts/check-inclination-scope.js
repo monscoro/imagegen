@@ -26,7 +26,8 @@ process.env.IMAGE_GEN_CACHE_DIR = path.join(tmpRoot, "cache");
 const { addActiveDirective, getActiveIds, bindActiveScope } = require(built);
 const { addActiveRecord, getActiveRecordRefs, bindActiveScope: bindRecordScope } =
   require(path.join(outDir, "libraryStore.js"));
-const { NO_WORKING_DIR_KEY } = require(path.join(outDir, "workspace.js"));
+const { NO_WORKING_DIR_KEY, resolveWorkingDirKey, setPredictionScopeKey, resetPredictionScopeKey } =
+  require(path.join(outDir, "workspace.js"));
 
 let failures = 0;
 function check(name, cond, detail = "") {
@@ -211,6 +212,24 @@ const preNone = preCtl(() => { throw new Error("not attached to a working direct
   check("globaler Altstand (activeIds) wird verworfen", fresh.getActiveIds().length === 0,
     fresh.getActiveIds().join(","));
   check("frischer Bucket erbt nichts", !fs.existsSync(path.join(dirC, ".image-gen-inclinations.json")));
+
+  // --- 10) Broker-Key: Session-Controller gewinnt, Broker nur frisch -------
+  // Der Cross-Bucket-Fix: Tools binden ueber ihren Session-Controller, der
+  // Broker ist nur Fallback und altert.
+  resetPredictionScopeKey();
+  setPredictionScopeKey(dirB);
+  check("Broker-Fallback zeigt auf die zuletzt gemeldete Prediction",
+    resolveWorkingDirKey(null) === dirB, resolveWorkingDirKey(null));
+  check("Session-Controller gewinnt gegen den Broker (kein Cross-Bucket)",
+    resolveWorkingDirKey(ctlFor(dirA)) === dirA, resolveWorkingDirKey(ctlFor(dirA)));
+  check("Controller ohne Working Dir faellt auf (none), NICHT auf den Broker",
+    resolveWorkingDirKey(ctlNone) === NO_WORKING_DIR_KEY, resolveWorkingDirKey(ctlNone));
+  const realNow = Date.now;
+  Date.now = () => realNow() + 11 * 60 * 1000;
+  check("Broker laeuft nach der TTL ab",
+    resolveWorkingDirKey(null) === NO_WORKING_DIR_KEY, resolveWorkingDirKey(null));
+  Date.now = realNow;
+  resetPredictionScopeKey();
 
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 

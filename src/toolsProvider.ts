@@ -117,6 +117,7 @@ import {
 import {
   workingDirLabel,
   NO_WORKING_DIR_KEY,
+  type WorkingDirCapable,
 } from "./workspace";
 
 function json(obj: unknown): string {
@@ -328,20 +329,22 @@ const INCLINATION_TOOLS = new Set([
  * aktuellen Chats. Beide Stores teilen sich denselben Bucket-Key; jeder merkt
  * sich, ob sein Key vom letzten Aufruf abweicht, und laedt dann neu.
  *
- * Der Working Dir kommt NICHT von hier: der SDK reicht ihn an Tool-Calls nicht
- * durch (ToolCallContext hat nur status/warn/signal/callId). Der
- * PromptPreprocessor kennt ihn, setzt ihn pro Turn als Broker (workspace.ts)
- * und laeuft vor den Tools — deshalb binden die Stores hier immer ueber den
- * gemeldeten Key. Ein ctx-Parameter waere eine Attrappe: er koennte nie
- * befuellt werden.
+ * Der Working Dir kommt vom Session-Controller dieser Tools: der SDK erzeugt
+ * pro initSession einen ToolsProviderController MIT workingDirectoryPath
+ * (siehe @lmstudio/sdk, setToolsProvider) — die Tool-Closures kennen also den
+ * Ordner ihres Chats. Bisher banden die Stores ueber den Broker (workspace.ts)
+ * an den Working Dir der zuletzt gesehenen Prediction, also potenziell eines
+ * ANDEREN Chats — das war die Quelle der Cross-Bucket-Schreibvorgaenge.
+ * Der ctx des ToolCallContext bleibt eine Attrappe (der SDK reicht den
+ * Working Dir an Tool-Calls nicht durch), der ctl nicht.
  */
-function bindInclinationScope(): string {
+function bindInclinationScope(ctl: WorkingDirCapable | null): string {
   // Beide Stores bekommen dasselbe Argument und `resolveWorkingDirKey` ist
   // deterministisch — die zurueckgegebenen Keys sind identisch, ein
   // Nachpruefen ist damit gegenstandslos. Beide muessen aber aufgerufen
   // werden: jeder merkt sich seinen eigenen letzten Key und laedt nur dann neu.
-  bindProfileScope(null);
-  return bindRecordScope(null);
+  bindProfileScope(ctl);
+  return bindRecordScope(ctl);
 }
 
 function safe_impl<T extends Record<string, unknown>>(
@@ -352,10 +355,6 @@ function safe_impl<T extends Record<string, unknown>>(
     if (ctx.signal.aborted) {
       return JSON.stringify({ tool_error: true, tool: name, error: "cancelled" });
     }
-    // Der aktive Inclination-Stack haengt am Working Dir des Chats. Bindung
-    // VOR dem Impl-Aufruf, sonst laeuft ein Tool gegen den Stack des
-    // vorherigen Verzeichnisses (Cache im Modul, nicht pro Aufruf).
-    if (INCLINATION_TOOLS.has(name)) bindInclinationScope();
     try {
       return await fn(params, ctx);
     } catch (err: unknown) {
@@ -503,6 +502,22 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
 
   let isGenerating = false;
   let lastPollinationsCall = 0;
+
+  /**
+   * Tool-Wrapper fuer diese Session: der aktive Inclination-Stack haengt am
+   * Working Dir des Chats, und `ctl` ist der Session-Controller mit genau
+   * diesem Working Dir. Bindung VOR dem Impl-Aufruf, sonst laeuft ein Tool
+   * gegen den Stack des vorherigen Verzeichnisses (Cache im Modul, nicht pro
+   * Aufruf).
+   */
+  const safe = <T extends Record<string, unknown>>(
+    name: string,
+    fn: (params: T, ctx: ToolCallContext) => Promise<string>
+  ) =>
+    safe_impl(name, async (params: T, ctx: ToolCallContext) => {
+      if (INCLINATION_TOOLS.has(name)) bindInclinationScope(ctl ?? null);
+      return fn(params, ctx);
+    });
 
   /** Geteilter Kern von image_edit und compose_images — nicht doppelt pflegen. */
   const runImageEdit = async ({ image, images, prompt, backend, model_id, provider, negative_prompt, lora_id, lora_scale, quality, width, height, name, autoNote }: ImageEditArgs, ctx: ToolContext): Promise<string> => {
@@ -876,7 +891,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "= timestamp only. Pass it when the user asks to name/label the file."
         ),
       },
-      implementation: safe_impl("generate_image", async ({ prompt, model_id, backend, negative_prompt, lora_id, lora_scale, width, height, seed, quality, name }, ctx) => {
+      implementation: safe("generate_image", async ({ prompt, model_id, backend, negative_prompt, lora_id, lora_scale, width, height, seed, quality, name }, ctx) => {
         ctx.status("Generating image…");
         const usePollinations = backend === "pollinations";
         const cleanLora = lora_id.trim();
@@ -1180,7 +1195,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "timestamp only. Pass it when the user asks to name/label the file."
         ),
       },
-      implementation: safe_impl("image_edit", runImageEdit),
+      implementation: safe("image_edit", runImageEdit),
     }),
 
     tool({
@@ -1278,7 +1293,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "pl-2026-09-25_12-00-00_outfit-composite.png. Blank = timestamp only."
         ),
       },
-      implementation: safe_impl("compose_images", async (args, ctx) => {
+      implementation: safe("compose_images", async (args, ctx) => {
         // Auf den geteilten Kern abbilden: erstes Bild wird 'image', der Rest 'images'.
         // Das ist der ganze Unterschied — die Logik bleibt an einer Stelle.
         const [first, ...rest] = args.images;
@@ -1439,7 +1454,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "pv-2026-09-26_12-00-00_runway-turn.mp4. Blank = timestamp only."
         ),
       },
-      implementation: safe_impl("generate_video", async (args, ctx) => {
+      implementation: safe("generate_video", async (args, ctx) => {
         const usePollinations = args.backend !== "hf";
         const pollinationsKey = usePollinations ? getPollinationsKey() : "";
         if (usePollinations && !pollinationsKey) {
@@ -1763,7 +1778,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "Substring filter on filenames (e.g. a date or keyword). Leave blank for all."
         ),
       },
-      implementation: safe_impl("list_image_directory", async ({ directories, sort, limit, offset, filter }, ctx) => {
+      implementation: safe("list_image_directory", async ({ directories, sort, limit, offset, filter }, ctx) => {
         const outputDir = getOutputDir();
         ctx.status("Listing image directories…");
         // Leeres Array = nur Output-Dir; doppelte (auch nach ~/ -Aufloesung
@@ -1902,7 +1917,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           .default("")
           .describe("source='pollinations' ONLY: substring filter for the catalog_extras block (id, alias, title, publisher). Empty = all. Has NO effect on any other source — those lists are already narrowed by the built-in filters, so use include_catalog:false to cut the extras block entirely."),
       },
-      implementation: safe_impl("list_models", async ({ source, provider, limit, include_loras, include_catalog, filter }, ctx) => {
+      implementation: safe("list_models", async ({ source, provider, limit, include_loras, include_catalog, filter }, ctx) => {
         const token = getToken();
         const currentDefault = getModel();
         const editDefault = getEditModel();
@@ -2289,7 +2304,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           .default(15)
           .describe("Maximum number of results to return."),
       },
-      implementation: safe_impl("list_loras", async ({ base_model, search, limit }, ctx) => {
+      implementation: safe("list_loras", async ({ base_model, search, limit }, ctx) => {
         const token = getToken();
         const cleanBaseModel = base_model.trim();
         const cleanSearch = search.trim();
@@ -2357,7 +2372,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         filter: z.string().default("").describe("Optional: Substring-Filter über Profile, Bücher und Records (id/aspect/keys/Text). Leer = alles."),
         detail: z.enum(["compact", "full"]).default("compact").describe("full = zusätzlich alle Prompt-/Content-Texte (teuer); compact = nur Übersicht (default)."),
       },
-      implementation: safe_impl("inclination_prompt_list", async ({ filter = "", detail = "compact" }) => {
+      implementation: safe("inclination_prompt_list", async ({ filter = "", detail = "compact" }) => {
         const full = detail === "full";
         const f = filter.trim().toLowerCase();
         const profiles = ballerinaEnabled
@@ -2929,7 +2944,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         book: z.string().default("").describe("Optional: nur dieses Buch (z.B. 'skillset', 'lorebook' oder eigene Buch-Id)."),
         aspect: z.string().default("").describe("Optional: nur diese Facette (session, role, positions, bondage, sensation, play, training, tones, aftercare, spaces, safety, realm, technique)."),
       },
-      implementation: safe_impl("inclination_prompt_library", async ({ query = "", book = "", aspect = "" }) => {
+      implementation: safe("inclination_prompt_library", async ({ query = "", book = "", aspect = "" }) => {
         const cleanBook = book.trim().toLowerCase();
         if (!ballerinaEnabled && cleanBook && isBallerinaBook(cleanBook)) throw ballerinaOff();
         const all = ballerinaEnabled

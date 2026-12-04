@@ -64,7 +64,12 @@ export function resolveWorkingDirKey(ctl: WorkingDirCapable | undefined | null):
     }
     return NO_WORKING_DIR_KEY;
   }
-  return predictionScopeKey ?? NO_WORKING_DIR_KEY;
+  // Fallback ohne Controller: der Broker-Key der letzten Prediction, aber nur
+  // innerhalb seiner TTL (siehe setPredictionScopeKey).
+  const fresh =
+    predictionScopeKey !== null &&
+    Date.now() - predictionScopeKeyAt < PREDICTION_SCOPE_TTL_MS;
+  return fresh && predictionScopeKey !== null ? predictionScopeKey : NO_WORKING_DIR_KEY;
 }
 
 /** Anzeigename fuer den Bucket: der Pfad selbst oder der (none)-Marker. */
@@ -73,24 +78,39 @@ export function workingDirLabel(key: string): string {
 }
 
 /**
- * Vom PromptPreprocessor gesetzter Scope fuer die laufende Prediction.
+ * Vom PromptPreprocessor gesetzter Scope fuer die laufende Prediction — nur
+ * noch ZWEITE Wahl. Primaer binden die Tools ueber ihren Session-Controller
+ * (ToolsProviderController.getWorkingDirectory, pro initSession aktuell); der
+ * Broker bleibt fuer Pfade ohne Controller uebrig.
  *
- * Der LM-Studio-SDK reicht den Working Dir an Tools NICHT durch: der
+ * Der LM-Studio-SDK reicht den Working Dir an Tool-Calls nicht durch: der
  * `toolCallContext` besteht nur aus status/warn/signal/callId (im SDK fest
- * verdrahtet), `getWorkingDirectory()` gibt es nur auf dem Controller. Der
- * Preprocessor laeuft aber bei jedem Turn VOR den Tools desselben Turns und
- * hat den Controller — er ist damit der einzige Ort, der den Working Dir
- * kennt, und fungiert als Broker fuer die Inclination-Tools.
+ * verdrahtet). Der Preprocessor laeuft bei jedem Turn VOR den Tools und hat
+ * den Controller — fuer ctx-lose Pfade fungiert er als Broker.
  *
  * `null` = noch keine Prediction gesehen. Die Stores behandeln das wie
  * "(none)", damit ein Tool-Aufruf ausserhalb einer Prediction nicht auf einen
  * Stack eines frueheren Verzeichnisses zurueckfaellt.
+ *
+ * TTL: der Key gilt nur kurz (Tool-Calls laufen Sekunden nach ihrer
+ * Prediction). Ein veralteter Key duerfte nie wieder greifen — ohne TTL
+ * schrieb ein spaeter Tool-Aufruf in den Bucket des zuletzt gesehenen Chats
+ * (Cross-Bucket-Schreibvorgang).
  */
 let predictionScopeKey: string | null = null;
+let predictionScopeKeyAt = 0;
+const PREDICTION_SCOPE_TTL_MS = 10 * 60 * 1000;
 
 /** Vom PromptPreprocessor einmal pro Turn aufgerufen. */
 export function setPredictionScopeKey(key: string): void {
   predictionScopeKey = key;
+  predictionScopeKeyAt = Date.now();
+}
+
+/** Nur fuer Tests: Broker-Zustand verwerfen. */
+export function resetPredictionScopeKey(): void {
+  predictionScopeKey = null;
+  predictionScopeKeyAt = 0;
 }
 
 /**
