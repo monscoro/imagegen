@@ -43,7 +43,7 @@ export const POLLINATIONS_DEFAULT_MODEL = "black-forest-labs/flux.1-schnell";
  * bewusst NICHT restriktiv: kontext/seedream haben strenge Filter, die
  * Fashion-Editorial flaggen und Credits verbrennen (fehlgeschlagene Edits kosten).
  * grok-imagine-image-2.0: healthy, edit-fähig, wenige Filter, quality-Parameter,
- * bis zu 3 Referenzen, paid_only (API-Key nötig, ~0.06 pollen/Bild).
+ * bis zu 3 Referenzen, paid_only (API-Key nötig, ~0.04–0.08 pollen/Bild je nach quality/size).
  * Günstige Alternative für viele Referenzen: flux.2-klein-4b (~0.005, 10 Refs).
  * Präzise Alternative für komplexe Edit-Anweisungen: flux.1-kontext-pro.
  *

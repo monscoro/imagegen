@@ -16,7 +16,7 @@ if (!fs.existsSync(built)) {
   console.error("imageCost.js fehlt - erst `npm run build` ausfuehren.");
   process.exit(1);
 }
-const { estimateImageCostFor, formatImageRate } = require(built);
+const { estimateImageCostFor, formatImageRate, formatImagePricing } = require(built);
 
 let failures = 0;
 function check(name, cond, detail = "") {
@@ -125,6 +125,23 @@ check(
 );
 eq("Tarifformat ist historisch (toFixed(4))", formatImageRate(0.06), "~0.0600 pollen");
 eq("Sehr kleine Token-Raten im Exponentialformat", formatImageRate(0.00003), "~3.0e-5 pollen");
+
+// --- 4) Preiszeile fuer list_models ----------------------------------------
+
+eq(
+  "list_models: quality-Staffel statt flacher Basisrate (grok)",
+  formatImagePricing(grok),
+  "~0.0400–0.0800 pollen (Low · 1K 0.0400, Low · 2K 0.0600, Medium · 2K 0.0800)"
+);
+eq(
+  "list_models: flache Rate ohne Varianten (kontext)",
+  formatImagePricing(kontext),
+  "~0.0300 pollen"
+);
+check(
+  "list_models: ohne numerischen Tarif kein Preisversprechen",
+  formatImagePricing({ name: "unpriced" }) === undefined
+);
 
 if (failures > 0) {
   console.error(`\n${failures} Bild-Kosten-Check(s) fehlgeschlagen.`);

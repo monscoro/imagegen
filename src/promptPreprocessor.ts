@@ -343,8 +343,8 @@ export async function promptPreprocessor(
   // Der aktive Stack haengt am Working Dir des Chats. Muss VOR jedem Lesen
   // passieren — sonst wuerde ein Turn im Verzeichnis B die Prompts aus A
   // weiterinjizieren, weil der Modul-Cache noch auf A steht.
-  // setPredictionScopeKey macht den Key zudem fuer die Inclination-Tools
-  // verfuegbar: der SDK gibt ihnen den Working Dir nicht mit (workspace.ts).
+  // setPredictionScopeKey ist nur noch Fallback (Broker mit TTL): die Tools
+  // binden ueber ihren Session-Controller (siehe toolsProvider.ts).
   const scopeKey = resolveWorkingDirKey(ctl);
   setPredictionScopeKey(scopeKey);
   bindProfileScope(ctl);

@@ -71,6 +71,23 @@ function ratePoints(cap: PollinationsEditModelCapabilities): RatePoint[] {
 }
 
 /**
+ * Preiszeile fuer list_models: Staffel bei Varianten (wie auf der Video-
+ * Seite), sonst die flache Basisrate im historischen Format.
+ */
+export function formatImagePricing(cap: PollinationsEditModelCapabilities): string | undefined {
+  const variants = ratePoints(cap);
+  if (variants.length === 0) {
+    const base = parsePollenRate(cap.pricing?.completionImageTokens);
+    return base === undefined ? undefined : formatImageRate(base);
+  }
+  const rates = variants.map((p) => p.rate);
+  const detail = variants
+    .map((p) => `${p.label} ${formatImageRate(p.rate).replace(/^~/, "").replace(/ pollen$/, "")}`)
+    .join(", ");
+  return `${formatRange(Math.min(...rates), Math.max(...rates))} (${detail})`;
+}
+
+/**
  * Kostenschaetzung fuer EINEN Pollinations-Bildaufruf: Tarif der gewaehlten
  * Qualitaet, sonst die Staffel, sonst die Basisrate. Zusatzlich der
  * Input-Image-Zuschlag (promptImageTokens) fuer Referenzbilder — als eigener
