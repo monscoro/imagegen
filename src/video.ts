@@ -314,6 +314,17 @@ export function resolveVideoTarget(
   const audioCapable = caps
     ? caps.includes("audio_output")
     : AUDIO_CAPABLE_MODELS.has(lookup);
+  // generate_video schickt IMMER ein Startframe: ein Modell ohne
+  // start_frame-Faehigkeit kann diesen Call nicht ausfuehren, der Aufruf waere
+  // eine bezahlte Fehlbitte (z.B. mirelo/sfx-2.0, minimax/minimax-h3). Fail
+  // fast wie bei Dauer/Aufloesung; die Zeilen in list_models nennen es ebenfalls.
+  if (caps && !caps.includes("start_frame")) {
+    throw new Error(
+      `'${model}' has no start_frame capability and cannot be used with generate_video ` +
+        "(it always sends a start frame). Pick a row with video_task='image-to-video' " +
+        "from list_models source='video'."
+    );
+  }
   const known = liveDur !== undefined || resolutions !== undefined || caps !== undefined;
 
   if (dur) {

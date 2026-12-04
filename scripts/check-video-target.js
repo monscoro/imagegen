@@ -151,6 +151,29 @@ check("end_image bleibt bei einem Modell mit end_frame",
 const unknown = resolve({ modelId: "some/new-model", resolution: "480p", duration: 3 });
 eq("unbekanntes Modell laeuft durch", unknown.model, "some/new-model");
 check("unbekanntes Modell blockiert nicht", unknown.resolution === "480p");
+const unknownBlank = resolve({ modelId: "some/new-model", duration: 3 });
+check(
+  "unbekanntes Modell mit leerem resolution bekommt den Provider-Hinweis",
+  unknownBlank.resolution === "" &&
+    unknownBlank.notes.some((n) => n.includes("not in the video catalog")),
+  JSON.stringify(unknownBlank)
+);
+
+// --- 5b) Modell ohne start_frame: fail fast (generate_video braucht es) -----
+const noStart = {
+  name: "mirelo/sfx-2.0",
+  min_duration: 1,
+  max_duration: 120,
+  resolutions: ["source"],
+  video_capabilities: ["reference_videos", "audio_output"],
+  pricing: { currency: "pollen", completionVideoSeconds: "0.01" },
+};
+for (const m of [noStart]) {
+  map.set(m.name.toLowerCase(), m);
+}
+throws("Modell ohne start_frame wird hart abgelehnt",
+  () => resolve({ modelId: "mirelo/sfx-2.0", duration: 5 }),
+  "start_frame");
 
 // --- 6) Offline-Fallback (Katalog nicht erreichbar) --------------------------
 // Ohne Live-Katalog gilt die statische Tabelle. Sie muss dieselbe billige
