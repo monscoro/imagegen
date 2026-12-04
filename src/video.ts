@@ -182,6 +182,7 @@ const AUDIO_CAPABLE_MODELS = new Set([
   "bytedance/seedance-2.0-fast",
   "bytedance/seedance-2.0-mini",
   "minimax/minimax-h3",
+  "bytedance/seedance-2.5",
   "x-ai/grok-imagine-video-1.5",
   "alibaba/wan-2.7",
   "bytedance/seedance-2.0",
