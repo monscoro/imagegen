@@ -124,7 +124,7 @@ check(
 // Ein Fehlschlag faellt beim Provider aus und darf nicht in die Kalkulation.
 check(
   "estimated_cost zaehlt gerenderte, nicht angeforderte Cuts",
-  tp.includes("succeeded.length} clip(s)") && tp.includes("von ${motions.length} angeforderten")
+  tp.includes("rendered: succeeded.length") && tp.includes("requested: motions.length")
 );
 check(
   "Kosten-Helper loest Kurstabelle + Aliase auf",
@@ -136,6 +136,14 @@ check(
   "Video-Preise ueberleben String-Zahlen",
   tp.includes("function parsePollenRate") &&
     tp.includes("parsePollenRate(cap.pricing?.completionVideoSeconds)")
+);
+// Auflösungsabhängige Tarife (pricing_variants) müssen in list_models sichtbar sein,
+// nicht nur die Default-Rate — sonst plant das LLM mit dem falschen Preis.
+check(
+  "Video-Kosten nennen die Auflösungsstaffel (pricing_variants)",
+  tp.includes("function videoRatePoints") &&
+    tp.includes("function formatVideoPricing") &&
+    tp.includes("cap.pricing_variants")
 );
 // Der Cooldown-Schutz ist nur so gut wie sein Zeitstempel: steht er erst im
 // Erfolgsfall, zaehlt ein fehlgeschlagener Call nicht und das Limit wird getrieben.

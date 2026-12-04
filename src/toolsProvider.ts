@@ -155,6 +155,102 @@ function parsePollenRate(raw: unknown): number | undefined {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
+/** Kompakter Tarif: 0.021021 → 0.021, 0.0099225 → 0.00992. */
+function formatPollenRate(rate: number): string {
+  return String(Number(rate.toPrecision(3)));
+}
+
+/**
+ * Alle pollen/s-Punkte eines Video-Modells: Basisrate (Label aus
+ * pricing_default_label, sonst "default") plus pricing_variants je Auflösung.
+ * Dedupliziert nach Label und nach Preis sortiert, damit eine Zeile genügt.
+ */
+function videoRatePoints(
+  cap: PollinationsVideoModelCapabilities
+): { label: string; rate: number }[] {
+  const byLabel = new Map<string, { label: string; rate: number }>();
+  const add = (rawLabel: unknown, rawRate: unknown) => {
+    const rate = parsePollenRate(rawRate);
+    const label = typeof rawLabel === "string" ? rawLabel.trim() : "";
+    if (rate === undefined || !label) return;
+    const key = label.toLowerCase();
+    if (!byLabel.has(key)) byLabel.set(key, { label, rate });
+  };
+  const baseRate = parsePollenRate(cap.pricing?.completionVideoSeconds);
+  // Ohne pricing_default_label aber mit genau einer Auflösung ist diese Auflösung
+  // der Default — dann ist "@720p" konkreter als ein nichtssagendes "default".
+  const baseLabel =
+    cap.pricing_default_label ||
+    (cap.resolutions?.length === 1 ? cap.resolutions[0] : "default");
+  add(baseLabel, baseRate);
+  for (const variant of cap.pricing_variants ?? []) {
+    add(variant.label ?? variant.name, variant.pricing?.completionVideoSeconds);
+  }
+  return [...byLabel.values()].sort((a, b) => a.rate - b.rate);
+}
+
+/** Preiszeile für list_models: exakter Tarif oder die volle Auflösungsstaffel. */
+function formatVideoPricing(cap: PollinationsVideoModelCapabilities): string {
+  const points = videoRatePoints(cap);
+  if (points.length === 0) {
+    const resolutions = (cap.resolutions ?? []).join("/");
+    return resolutions
+      ? `provider-billed (${resolutions}; no fixed pollen/s)`
+      : "provider-billed (no fixed pollen/s)";
+  }
+  if (points.length === 1) {
+    const only = points[0];
+    return only.label.toLowerCase() === "default"
+      ? `${formatPollenRate(only.rate)} pollen/s`
+      : `${formatPollenRate(only.rate)} pollen/s @${only.label}`;
+  }
+  const detail = points.map((p) => `${p.label} ${formatPollenRate(p.rate)}`).join(", ");
+  return `${formatPollenRate(points[0].rate)}–${formatPollenRate(points[points.length - 1].rate)} pollen/s (${detail})`;
+}
+
+/**
+ * Kostenschätzung für generate_video: nutzt den Tarif der tatsächlich
+ * gewählten Auflösung, sonst die Basisrate, sonst ehrlich "provider-billed".
+ * Gerechnet wird nur mit erfolgreich gerenderten Clips.
+ */
+function estimateVideoCost(
+  cap: PollinationsVideoModelCapabilities | undefined,
+  opts: { rendered: number; requested: number; duration: number | null; resolution: string | null }
+): string {
+  const clipLabel =
+    `${opts.rendered} clip(s)` +
+    (opts.rendered < opts.requested ? ` (von ${opts.requested} angeforderten)` : "");
+  const seconds = opts.duration !== null ? `${opts.duration}s` : "the clip length";
+  const res = opts.resolution ? ` @${opts.resolution}` : "";
+  const lookup = cap ? videoRatePoints(cap) : [];
+  const wanted = opts.resolution?.toLowerCase();
+  const exact = wanted ? lookup.find((p) => p.label.toLowerCase() === wanted) : undefined;
+  const fallback =
+    lookup.find((p) => p.label.toLowerCase() === "default") ??
+    (lookup.length === 1 ? lookup[0] : undefined);
+  const point = exact ?? fallback;
+  if (point && opts.duration !== null) {
+    const total = point.rate * opts.duration * opts.rendered;
+    const at = point.label.toLowerCase() === "default" ? res : ` @${point.label}`;
+    return (
+      `${clipLabel} × ${seconds} × ${formatPollenRate(point.rate)} pollen/s${at} ` +
+      `= ~${formatPollenRate(total)} pollen`
+    );
+  }
+  if (lookup.length > 1 && opts.duration !== null) {
+    const range =
+      `${formatPollenRate(lookup[0].rate)}–${formatPollenRate(lookup[lookup.length - 1].rate)} pollen/s`;
+    return (
+      `${clipLabel} × ${seconds}${res} — rate depends on resolution (${range}); ` +
+      "see list_models source='video'"
+    );
+  }
+  return (
+    `${clipLabel} × ${seconds}${res} — provider-billed (no fixed pollen/s); ` +
+    "see list_models source='video'"
+  );
+}
+
 function buildPollinationsVideoRows(
   caps: Map<string, PollinationsVideoModelCapabilities> | null
 ): ModelInfo[] {
@@ -177,8 +273,10 @@ function buildPollinationsVideoRows(
     if (cap.resolutions?.length) parts.push(cap.resolutions.join("/"));
     const vcaps = (cap.video_capabilities ?? []).filter((c) => c !== "start_frame");
     if (vcaps.length) parts.push(vcaps.join("+"));
-    const rate = parsePollenRate(cap.pricing?.completionVideoSeconds);
-    const cost = rate !== undefined ? `${rate} pollen/s` : undefined;
+    // Volle Tarifstaffel statt nur der Default-Rate: bei seedance kostet 480p
+    // 0.00992, 720p 0.021 und 1080p 0.0486 pollen/s — die Zeile muss das zeigen,
+    // sonst plant das LLM mit dem teuersten oder einem falschen Preis.
+    const cost = formatVideoPricing(cap);
     // Degraded-Upstream transparent machen: wer einen angeschlagenen Upstream waehlt,
     // soll es vor dem bezahlten Call sehen (z.B. seedance-2.0).
     const degraded = cap.health?.status === "degraded" ? " (degraded upstream)" : "";
@@ -1328,7 +1426,10 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         and noted as ignored; video LoRAs need a live-verified provider path first (follow-up).
         Video requests send safe=false (filters off, documented default). If both 'motion' and 'cuts'
         are set, 'cuts' wins. Renders take minutes. Each clip counts one daily-guard
-        unit and is billed per second (Pollinations) or provider credit (HF).
+        unit. Pollinations bills per generated second at the model's resolution-specific
+        rate — 'estimated_cost' names the applied rate and total; HF bills provider credit.
+        list_models source='video' shows the full rate ladder (e.g. 480p/720p/1080p)
+        or "provider-billed" when the catalog has no fixed pollen/s.
         Inclinations are scope-separated: entries with scope 'image' do NOT apply to
         'motion'/'cuts' — keep motion a pure movement description for the start frame
         (camera + subject motion), no still-photo terms (lens, DOF, bokeh, grain) from them.
@@ -1359,7 +1460,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         ),
         cuts: z.array(z.string().trim().min(1)).max(6).default([]).describe(
           "Exploration set: 2–6 motion variants of the SAME still, rendered sequentially " +
-          "(cheap: use tier='draft', resolution='480p' — a 4-cut set costs ~0.30 pollen). " +
+          "(cheap: use tier='draft', resolution='480p' — a 4-cut set costs ~0.20 pollen at 5s). " +
           "One failed cut doesn't kill the set; each cut returns file_path or error. " +
           "A single entry behaves exactly like 'motion' (flat result shape)."
         ),
@@ -1472,8 +1573,9 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         let resolution: string | null;
         let audio: boolean;
         let sendEndFrame: boolean;
+        let liveVideoCaps: Map<string, PollinationsVideoModelCapabilities> | null = null;
         if (usePollinations) {
-          const liveVideoCaps = await loadPollinationsVideoCapabilities();
+          liveVideoCaps = await loadPollinationsVideoCapabilities();
           const target = resolveVideoTarget(
             {
               modelId: args.model_id,
@@ -1628,7 +1730,12 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             // geschrieben wurde — mit motions.length zu rechnen, uebernimmt
             // fehlgeschlagene Cuts in die Kalkulation.
             estimated_cost: usePollinations
-              ? `${succeeded.length} clip(s)${succeeded.length < motions.length ? ` (von ${motions.length} angeforderten)` : ""} × ${duration}s billed at the model rate (pollen/s — see list_models source='video')`
+              ? estimateVideoCost(liveVideoCaps?.get(modelToUse.toLowerCase()), {
+                  rendered: succeeded.length,
+                  requested: motions.length,
+                  duration,
+                  resolution,
+                })
               : "provider credit (HF)",
             duration,
             aspect_ratio: aspectRatio,
@@ -1759,7 +1866,9 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         - "video": video models for generate_video — Pollinations live rows FIRST
           (full features: durations, resolutions, caps and pollen/s per row), then HF live
           rows (text-to-video + image-to-video tags, provider-enriched — for backend='hf').
-          No curated list — both sides are live and therefore current.
+          Pollinations 'cost' shows the complete resolution rate ladder when prices differ
+          (e.g. 480p/720p/1080p pollen/s); "provider-billed" means the catalog has no fixed
+          pollen/s for that model. No curated list — both sides are live and therefore current.
         - "pollinations": Pollinations.ai models (requires pollinationsApiKey in config).
           ALIASES: only "flux" (= flux.1-schnell), "kontext" (= flux.1-kontext-pro),
           "seedream5" (= seedream-5.0-lite). Use FULL IDs for all other models.
