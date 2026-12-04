@@ -1,5 +1,5 @@
 import { text, tool, type Tool, type ToolCallContext, type ToolsProvider } from "@lmstudio/sdk";
-import type { ModelInfo, VideoModelList } from "./types";
+import type { ModelInfo, VideoModelList, LoRAInfo } from "./types";
 
 /**
  * Argumente der geteilten image_edit-Kernfunktion. `image_edit` und
@@ -1949,6 +1949,12 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         let loraTruncated = false;
         // LoRA lookup is HF-only: Pollinations models have no HF LoRA ecosystem,
         // and video rows have none either.
+        // Die Treffer werden NICHT in die Modell-Objekte geschrieben: die
+        // Ranking-Quellen liefern ihre Zeilen aus dem Prozess-Cache, und ein
+        // Mutieren haette die LoRA-Bloecke dauerhaft an die gecachten Zeilen
+        // gehaengt — jeder spaetere Aufruf ohne include_loras haette sie mit
+        //geschickt (Token-Ballast und ein falscher Eindruck).
+        const loraByModel = new Map<string, { loras: LoRAInfo[]; count: number }>();
         if (include_loras && models.length > 0 && source !== "pollinations" && source !== "video") {
           const targets = models.slice(0, LORA_CAP);
           loraTruncated = models.length > LORA_CAP;
@@ -1956,8 +1962,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           for (const model of targets) {
             try {
               const loras = await getDefaultLoRAs(model.id, 5, token || undefined);
-              model.compatible_loras = loras;
-              model.compatible_loras_count = loras.length;
+              loraByModel.set(model.id, { loras, count: loras.length });
             } catch {
               // LoRA query failed, continue
             }
@@ -2025,19 +2030,22 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
               )
             : null;
 
-        // Der gemeldete Default muss auch wirklich in der Liste stehen. Die
-        // Filterkette (Altlasten, LoRAs, Quantisierungen, ohne Provider) kann
-        // einen konfigurierten Default aussortieren — dann waere die Antwort
-        // irrefuehrend: sie nennt einen Default, den keine Zeile traegt.
+        // Der gemeldete Default muss auch wirklich in der Liste stehen — aber
+        // nur dort, wo er hingehört: curated, image-edit, pollinations. In den
+        // Ranking-Quellen (provider/trending/downloads) ist sein Fehlen KEIN
+        // Fehler: der konfigurierte Default gehoert in eine andere Liste und
+        // steht dort nicht zwingend in den Top-N. Die Warnung meldete sonst
+        // einen Konfigurationsfehler, den es nicht gibt — das LLM meldete
+        // dem Nutzer eine falsche Fehlkonfiguration.
         const effectiveDefault = isPollinations
           ? POLLINATIONS_DEFAULT_MODEL
           : source === "image-edit"
             ? editDefault
             : currentDefault;
         const defaultPresent = models.some((m) => m.id === effectiveDefault);
-        // source='video' hat keinen konfigurierten Default (Bild-Defaults stehen
-        // nie in einer Video-Liste) — ohne Ausnahme wuerde hier immer warnen.
-        const defaultWarning = defaultPresent || source === "video"
+        const defaultBelongsHere =
+          source === "curated" || source === "image-edit" || isPollinations;
+        const defaultWarning = !defaultBelongsHere || defaultPresent
           ? undefined
           : source === "image-edit"
             ? `image_edit_default_model '${effectiveDefault}' steht nicht in dieser Liste — ` +
@@ -2107,9 +2115,13 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             // is_default bezieht sich auf den Default des jeweiligen Katalogs:
             // pollinations → Pollinations-T2I-Default, image-edit → HF-Edit-Default, sonst HF-T2I-Default.
             // video meldet keinen Default (Feld waere ueberall false) — das Flag entfaellt dort.
+            const lora = loraByModel.get(m.id);
             const row = {
               ...m,
               cost: costMap[m.id]?.cost ?? m.cost,
+              ...(lora
+                ? { compatible_loras: lora.loras, compatible_loras_count: lora.count }
+                : {}),
               ...(source === "video"
                 ? {}
                 : {
