@@ -82,8 +82,21 @@ const grok = {
   pricing: { currency: "pollen", completionVideoSeconds: "0.07" },
 };
 
+const pricingFlip = {
+  name: "pricing-flip",
+  min_duration: 2,
+  max_duration: 10,
+  resolutions: ["480p", "720p"],
+  video_capabilities: ["start_frame"],
+  pricing: { currency: "pollen", completionVideoSeconds: "0.02" },
+  pricing_variants: [
+    { name: "480p", label: "480p", pricing: { currency: "pollen", completionVideoSeconds: "0.05" } },
+    { name: "720p", label: "720p", pricing: { currency: "pollen", completionVideoSeconds: "0.01" } },
+  ],
+};
+
 const map = new Map();
-for (const m of [seedance, minimax, grok]) {
+for (const m of [seedance, minimax, grok, pricingFlip]) {
   map.set(m.name.toLowerCase(), m);
   for (const a of m.aliases || []) map.set(a.toLowerCase(), m);
 }
@@ -107,6 +120,12 @@ eq("final-Tier: leeres resolution -> 720p (nur moegliche Aufloesung)",
   resolve({ tier: "final" }).resolution, "720p");
 eq("draft-Tier: leeres resolution -> 480p (guenstigster Tarif)",
   resolve({ tier: "draft" }).resolution, "480p");
+// Diskriminierender Fall: der guenstigste TARIF liegt hier bei 720p, obwohl
+// 480p die kleinste Aufloesung ist. Ohne die videoRatePoints()-Auswahl wuerde
+// die blosse Groessenleiter 480p liefern — der Test bliebe dann gruen, obwohl
+// der Fix entfernt wurde.
+eq("leeres resolution waehlt den guenstigsten Tarif, nicht die kleinste Aufloesung",
+  resolve({ modelId: "pricing-flip" }).resolution, "720p");
 eq("standard-Tier: ohne Tarifdaten -> Katalog-Default 480p",
   resolve({ tier: "standard" }).resolution, "480p");
 eq("final-Tier waehlt weiterhin das final-Modell",

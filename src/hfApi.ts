@@ -203,7 +203,12 @@ let hfCatalogIncompleteTasks: ReadonlySet<HFTask> = new Set<HFTask>();
  * eine Seite die andere ueberschreibt — der Eintrag bleibt der erste gefundene,
  * die Latenz ist der beste verfuegbare Wert.
  */
-function indexHfCatalog(entries: HFCatalogEntry[]): Map<string, HFCatalogEntry> {
+/**
+ * Fuehrt dieselbe ID ueber mehrere Task-Seiten zusammen (Provider, Likes).
+ * Exportiert fuer den Katalog-Test: die Bevorzugung des faehigeren
+ * image-*-Tasks bei Dual-Modellen ist sonst nicht testbar.
+ */
+export function indexHfCatalog(entries: HFCatalogEntry[]): Map<string, HFCatalogEntry> {
   const index = new Map<string, HFCatalogEntry>();
   for (const entry of entries) {
     const known = index.get(entry.id);

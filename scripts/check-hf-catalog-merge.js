@@ -18,7 +18,7 @@ if (!fs.existsSync(built)) {
   console.error("hfApi.js fehlt — erst `npm run build` ausfuehren.");
   process.exit(1);
 }
-const { mergeCatalogTasks } = require(built);
+const { mergeCatalogTasks, indexHfCatalog } = require(built);
 
 let failures = 0;
 function check(name, cond, detail = "") {
@@ -82,6 +82,27 @@ check("Altbestand rettet den einen Task",
 check("der Task ohne Altbestand bleibt unvollstaendig",
   mergedMulti.incompleteTasks.includes("text-to-video"),
   JSON.stringify(mergedMulti.incompleteTasks));
+
+// Dual-Task-Modell: text-to-video wurde zuerst geholt; die Aufwertung in
+// indexHfCatalog muss image-to-video gewinnen lassen (Startframe-faehig),
+// sonst zeigt list_models video_task:'text-to-video' und das LLM meidet ein
+// Modell, das generate_video bedienen koennte.
+const dualEntry = (task, provider, likes) => ({
+  id: "dual/model",
+  task,
+  likes,
+  providers: [{ provider, status: "live", latencyMs: 1200 }],
+});
+const dual = indexHfCatalog([
+  dualEntry("text-to-video", "fal-ai", 100),
+  dualEntry("image-to-video", "wavespeed", 200),
+]);
+check("Dual-Task-Modell wird als image-to-video indiziert",
+  dual.get("dual/model")?.task === "image-to-video",
+  dual.get("dual/model")?.task);
+check("Provider und Likes beider Seiten bleiben erhalten",
+  dual.get("dual/model")?.providers.length === 2 && dual.get("dual/model")?.likes === 200,
+  JSON.stringify(dual.get("dual/model")));
 
 if (failures > 0) {
   console.error(`\n${failures} Katalog-Merge-Check(s) fehlgeschlagen.`);

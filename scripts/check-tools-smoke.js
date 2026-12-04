@@ -114,6 +114,23 @@ const ctl = {
   check("Pollinations-Kuratliste: 5 Modelle, alle mit curation_note",
     polliCurated.models.length === 5 && polliCurated.models.every((m) => typeof m.curation_note === "string" && m.curation_note.length > 20),
     JSON.stringify(polliCurated.models.map((m) => m.id)));
+  // Die konfigurierten Defaults muessen in ihrer Kuratliste stehen. Ein
+  // Herauswerfen wuerde default_not_in_list ausloesen und das LLM mit einer
+  // falschen Fehlkonfigurations-Warnung verwirren (heute nur live geprueft).
+  const hfIds = hfCurated.models.map((m) => m.id);
+  const polliIds = polliCurated.models.map((m) => m.id);
+  check("HF-Kuratliste enthaelt beide konfigurierten Defaults",
+    hfIds.includes(defaults.defaultModel) && hfIds.includes(defaults.defaultEditModel) &&
+      hfCurated.models.find((m) => m.id === defaults.defaultModel)?.is_default === true,
+    JSON.stringify(hfIds));
+  check("Pollinations-Kuratliste enthaelt T2I- und Edit-Default",
+    polliIds.includes("black-forest-labs/flux.1-schnell") &&
+      polliIds.includes("x-ai/grok-imagine-image-2.0") &&
+      polliCurated.models.find((m) => m.id === "black-forest-labs/flux.1-schnell")?.is_default === true,
+    JSON.stringify(polliIds));
+  check("Kuratlisten melden keine fehlenden Defaults",
+    !hfCurated.default_not_in_list && !polliCurated.default_not_in_list,
+    JSON.stringify([hfCurated.default_not_in_list, polliCurated.default_not_in_list]));
 
   const edit = byName.get("image_edit");
   const editText = JSON.stringify(edit?.description ?? "");
