@@ -224,7 +224,11 @@ check(
 );
 check(
   "Tools binden den Stack an den Session-Controller (mit Working Dir)",
-  tp.includes("INCLINATION_TOOLS") && tp.includes("bindInclinationScope(ctl")
+  tp.includes("INCLINATION_TOOLS") &&
+    tp.includes("bindInclinationScope(ctl") &&
+    ["inclination_prompt_manage", "inclination_prompt_list", "inclination_prompt_library"].every(
+      (n) => new RegExp('safe\\(\\s*"' + n + '"').test(tp)
+    )
 );
 check(
   "globaler Altstand wird verworfen (kein Erben zwischen Buckets)",

@@ -2576,7 +2576,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "Wirkungsbereich — profile/record.create/update. Default image (Standbilder); video/both landen im VIDEO-Block für motion/cuts."
         ),
       },
-      implementation: safe_impl(
+      implementation: safe(
         "inclination_prompt_manage",
         async ({
           store = "profile",

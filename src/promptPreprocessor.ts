@@ -204,9 +204,16 @@ function historyText(history: unknown): string {
   }
 }
 
-/** Block-id des ZULETZT injizierten Blocks (alle frueheren sind überholt). */
-function lastBlockStamp(histText: string): string | undefined {
-  const matches = [...histText.matchAll(/injection-id: block=([a-z0-9]+)/g)];
+/**
+ * Letzte Injektions-Marke im Chat-Verlauf: getrennt fuer 'rules' (Regeln)
+ * und 'block' (aktiver Stack). Aeltere Marken sind ueberholt — es gilt immer
+ * die juengste. Das Muster toleriert beide Schreibweisen: die alte
+ * `[injection-id: block=x - ...]` und die neue kombinierte Zeile mit
+ * `rules=... block=...`.
+ */
+function lastInjectionStamp(histText: string, field: "rules" | "block"): string | undefined {
+  const re = new RegExp(`injection-id:[^\\]\\n]*${field}=([a-z0-9]+)`, "g");
+  const matches = [...histText.matchAll(re)];
   return matches.length > 0 ? matches[matches.length - 1][1] : undefined;
 }
 
@@ -383,22 +390,41 @@ export async function promptPreprocessor(
   // der History (Kompaktierung), faellt die Pruefung auf und injiziert erneut.
   const msgText = userMessage.getText();
   const histText = historyText(history);
-  const rulesPresent = histText.includes(RULES_MARKER);
+  // Regeln aendern sich auch OHNE Inclination-Aktivierung: die Config-
+  // Schalter (enableInclinationPrompts / enableVideo) strippen Abschnitte.
+  // Der blosse Marker reicht deshalb nicht — er stand auch im Alt-Verlauf
+  // mit der Gegenschalter-Stellung. Deshalb zusaetzlich rules=<hash> ueber
+  // den tatsaechlich zu injizierenden Text; Alt-Verlaeufe ohne Marke bekommen
+  // einmal die aktuelle Fassung (Marker bleibt als Rueckfall erhalten).
+  const rulesStamp = contentStamp(rules);
+  const rulesPresent =
+    histText.includes(RULES_MARKER) && lastInjectionStamp(histText, "rules") === rulesStamp;
   const hadOldBlocks = /== ACTIVE [A-Z]/.test(histText);
-  const prevStamp = lastBlockStamp(histText);
+  const prevStamp = lastInjectionStamp(histText, "block");
   const payload = activeBlock || REVOCATION_BLOCK;
-  const stamp = contentStamp(payload);
+  const blockStamp = contentStamp(payload);
   // Leerer Stack: nur einmal widerrufen (solange fruehere Bloecke in der
   // History stehen und noch kein Widerruf die aktuelle Marke traegt).
   const blockNeeded = activeBlock
-    ? prevStamp !== stamp
-    : hadOldBlocks && prevStamp !== stamp;
+    ? prevStamp !== blockStamp
+    : hadOldBlocks && prevStamp !== blockStamp;
 
   const parts: string[] = [];
-  if (!rulesPresent) parts.push(rules);
+  let stampLine = "";
+  if (!rulesPresent) {
+    parts.push(rules);
+    stampLine += ` rules=${rulesStamp}`;
+  }
   if (blockNeeded) {
+    parts.push(payload);
+    stampLine += ` block=${blockStamp}`;
+  }
+  // Marke NUR wenn etwas injiziert wird — sonst stnde sie in der History,
+  // ohne dass der zugehoerige Inhalt dort waere (naechster Turn wuerde
+  // faehlich nichts mehr injizieren).
+  if (stampLine) {
     parts.push(
-      `${payload}\n[injection-id: block=${stamp} - es gilt nur dieser Block; ` +
+      `\n[injection-id:${stampLine} - es gilt nur der juengste Block; ` +
         "aeltere ACTIVE-Bloecke im Verlauf sind ueberholt]"
     );
   }

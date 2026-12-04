@@ -238,7 +238,7 @@ const preNone = preCtl(() => { throw new Error("not attached to a working direct
   const RULES_MARKER = "[System: Image Generation Plugin]";
   const asHistory = (texts) => texts.map((t) => ({ getText: () => t }));
   const blockIdOf = (text) => {
-    const m = [...text.matchAll(/injection-id: block=([a-z0-9]+)/g)];
+    const m = [...text.matchAll(/injection-id:[^\]\n]*block=([a-z0-9]+)/g)];
     return m.length > 0 ? m[m.length - 1][1] : null;
   };
   let fakeHistory = [];
@@ -289,6 +289,23 @@ const preNone = preCtl(() => { throw new Error("not attached to a working direct
   check("Widerruf wird nicht wiederholt",
     !turn5.includes("Keine aktiven") && turn5.trim() === "Hallo",
     turn5.slice(0, 120));
+
+  // Config-Wechsel aendert die REGELN, nicht nur den Block: die rules=-Marke
+  // muss das erkennen (der blosse Marker war hier zu schwach).
+  const preVideoOff = {
+    ...preHist,
+    getPluginConfig: () => ({ get: (key) => (key === "enableVideo" ? false : undefined) }),
+  };
+  fakeHistory = asHistory([turn1]);
+  const off1 = await renderFor(preVideoOff);
+  check("Config-Wechsel injiziert die geaenderten Regeln",
+    off1.includes(RULES_MARKER) && !off1.includes("generate_video") &&
+      off1.includes("injection-id:") && off1.includes("rules="),
+    off1.slice(0, 120));
+  fakeHistory = asHistory([turn1, off1]);
+  const off2 = await renderFor(preVideoOff);
+  check("gleiche Config danach: kein zweites Rules-Inject",
+    off2.trim() === "Hallo", off2.slice(0, 120));
 
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 

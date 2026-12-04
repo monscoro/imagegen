@@ -106,6 +106,35 @@ const ctl = {
   check("image_edit nennt den aktuellen Edit-Default",
     editText.includes("grok-imagine-image-2.0"));
 
+  // Functionale Bindung des Manage-Tools: es veraendert den Stack und muss
+  // deshalb an den Working Dir SEINER Session binden (nicht an den Broker,
+  // nicht an den (none)-Bucket). Ein manage_call ohne Bindung schrieb frueher
+  // in den Stack des zuletzt gesehenen Chats — Cross-Bucket-Bug.
+  const manageDir = path.join(tmpRoot, "manage-project");
+  fs.mkdirSync(manageDir, { recursive: true });
+  const ctlManage = {
+    getWorkingDirectory: () => manageDir,
+    getPluginConfig: () => ({ get: (k) => defaults[k] }),
+  };
+  const manageTools = await toolsProvider(ctlManage);
+  const manage = manageTools.find((t) => t.name === "inclination_prompt_manage");
+  const callCtx = { status: () => {}, warn: () => {}, signal: { aborted: false }, callId: "bind-probe" };
+  const created = JSON.parse(await manage.implementation(
+    { store: "profile", action: "create", name: "scope-probe", description: "probe", prompt: "probe mood" },
+    callCtx
+  ));
+  check("manage.create ohne tool_error", !created.tool_error, JSON.stringify(created));
+  await manage.implementation(
+    { store: "profile", action: "activate", name: "scope-probe" },
+    callCtx
+  );
+  const manageStack = path.join(manageDir, ".image-gen-inclinations.json");
+  check(
+    "manage-Aktivierung landet im Working-Dir-Bucket",
+    fs.existsSync(manageStack) && fs.readFileSync(manageStack, "utf-8").includes("scope-probe"),
+    fs.existsSync(manageStack) ? fs.readFileSync(manageStack, "utf-8") : "keine Stack-Datei im Working Dir"
+  );
+
   if (failures > 0) {
     cleanup();
     console.error(`\n${failures} Tool-Smoke-Check(s) fehlgeschlagen.`);
