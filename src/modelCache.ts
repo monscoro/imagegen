@@ -79,10 +79,11 @@ export function getCachedVideoModels(limit: number): VideoModelList | null {
   return entry?.models ?? null;
 }
 
-export function setCachedVideoModels(limit: number, models: VideoModelList): void {
+export function setCachedVideoModels(limit: number, models: VideoModelList, ttlMs?: number): void {
   cache.video[limit] = {
     fetchedAt: Date.now(),
     models,
+    ...(ttlMs !== undefined ? { ttlMs } : {}),
   };
 }
 

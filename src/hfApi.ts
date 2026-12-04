@@ -550,6 +550,11 @@ export async function getProviderModels(
   if (!res.ok) throw new Error(`HF API error: ${res.status} ${res.statusText}`);
 
   // providerQueried=true: die ?inference_provider=-Query belegt selbst die
+  // Body ZUERST lesen: die Antwort darf nicht ueber den Katalog-Abruf hinweg
+  // (kalt bis zu 4×30 s) unkonsumiert offen bleiben — Server oder Proxies
+  // schliessen die Verbindung dann, und res.json() wuerfe "terminated",
+  // obwohl der Abruf gelungen war.
+  const rawModels = (await res.json()) as HFModel[];
   // Katalog VOR der Filterkette: keepUsableModels() braucht den Katalog, um
   // "bekannt, aber kein live-Provider" von "unbekannt" zu trennen. Ohne
   // geladenen Katalog (erster Aufruf im Prozess) faellt die Pruefung komplett
@@ -558,7 +563,7 @@ export async function getProviderModels(
   await ensureCatalogBestEffort();
 
   // Verfuegbarkeit, unbekannte Modelle bleiben drin (siehe keepUsableModels).
-  const models = keepUsableModels((await res.json()) as HFModel[], limit, true, ["text-to-image"]);
+  const models = keepUsableModels(rawModels, limit, true, ["text-to-image"]);
 
   const result = models.map((m) =>
     toModelInfo(m, "provider", `${m.id} — Text-to-Image model via ${provider}`, provider)
@@ -587,10 +592,12 @@ export async function getTrendingModels(
   // coversTasks deckt sich mit dem pipeline_tag der URL oben — nicht mit dem
   // Namen der Liste. Eine Liste ohne pipeline_tag wuerde hier alle vier
   // Katalog-Tasks nennen muessen.
-  // Katalog zuerst (siehe getProviderModels): sonst faellt die
-  // Provider-Pruefung beim ersten Aufruf im Prozess aus.
+  // Body zuerst, dann Katalog, dann filtern (siehe getProviderModels):
+  // sonst faellt die Provider-Pruefung beim ersten Aufruf im Prozess aus,
+  // und die Antwort bliebe waehrend des Katalog-Abrufs offen.
+  const rawModels = (await res.json()) as HFModel[];
   await ensureCatalogBestEffort();
-  const models = keepUsableModels((await res.json()) as HFModel[], limit, false, ["text-to-image"]);
+  const models = keepUsableModels(rawModels, limit, false, ["text-to-image"]);
 
   const result = models.map((m) =>
     toModelInfo(m, "trending", `${m.id} — Trending text-to-image model`)
@@ -615,10 +622,10 @@ export async function getDownloadedModels(
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(HF_LIST_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`HF API error: ${res.status} ${res.statusText}`);
 
-  // Katalog zuerst (siehe getProviderModels): sonst faellt die
-  // Provider-Pruefung beim ersten Aufruf im Prozess aus.
+  // Body zuerst, dann Katalog, dann filtern (siehe getProviderModels).
+  const rawModels = (await res.json()) as HFModel[];
   await ensureCatalogBestEffort();
-  const models = keepUsableModels((await res.json()) as HFModel[], limit, false, ["text-to-image"]);
+  const models = keepUsableModels(rawModels, limit, false, ["text-to-image"]);
 
   const result = models.map((m) =>
     toModelInfo(m, "downloads", `${m.id} — Popular text-to-image model`)
@@ -691,12 +698,16 @@ export async function getHfVideoModels(
     incompleteTags: failedTags,
   };
 
-  // Eine unvollstaendige Liste wird NICHT gecacht: der naechste Aufruf soll
-  // die fehlende Seite erneut holen. Sonst fehlten die Modelle eines Tags 12h
-  // lang, ohne dass irgendetwas darauf hinwies.
-  if (failedTags.length === 0) {
-    setCachedVideoModels(limit, result);
-  }
+  // Unvollstaendige Listen kurz cachen (10 min) statt gar nicht: ohne Cache
+  // wuerde jede list_models-Anfrage die fehlende Seite erneut probieren —
+  // bei einem laenger anhaltenden Ausfall waeren das 2 Requests und bis zu
+  // 60 s pro Aufruf. Die incompleteTags wandern mit, sodass der Hinweis auch
+  // aus dem Cache kommt. Nach 10 Minuten wird neu versucht.
+  setCachedVideoModels(
+    limit,
+    result,
+    failedTags.length > 0 ? EMPTY_RESULT_TTL_MS : undefined
+  );
   return result;
 }
 

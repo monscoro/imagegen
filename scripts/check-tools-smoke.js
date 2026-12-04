@@ -9,9 +9,19 @@
 //
 // Aufruf: npm run build && node scripts/check-tools-smoke.js
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const outDir = path.join(__dirname, "..");
+
+// Eigener Cache-Ordner VOR dem ersten require: toolsProvider zieht
+// directiveStore/libraryStore herein, und deren loadPersisted() macht
+// Datei-I/O (inkl. dropLegacyActiveState, das schreiben kann). Ohne diese
+// Isolation wuerde der Test die echte Nutzerablage (~/.cache/image-gen)
+// anfassen — die anderen Test-Skripte machen es genauso.
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "image-gen-tools-smoke-"));
+process.env.IMAGE_GEN_CACHE_DIR = path.join(tmpRoot, "cache");
+
 const built = path.join(outDir, "toolsProvider.js");
 if (!fs.existsSync(built)) {
   console.error("toolsProvider.js fehlt — erst `npm run build` ausfuehren.");

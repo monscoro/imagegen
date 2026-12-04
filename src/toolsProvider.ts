@@ -165,8 +165,18 @@ function buildPollinationsVideoRows(
       parts.push(`${cap.min_duration}–${cap.max_duration ?? cap.min_duration}s`);
     }
     if (cap.resolutions?.length) parts.push(cap.resolutions.join("/"));
-    const vcaps = (cap.video_capabilities ?? []).filter((c) => c !== "start_frame");
+    const caps = cap.video_capabilities ?? [];
+    // start_frame ist die Faehigkeit, die generate_video BRAUCHT (es schickt
+    // immer ein Startframe). Ohne sie ist die Zeile fuer dieses Tool nicht
+    // nutzbar — z.B. mirelo/sfx-2.0 (Audio-Effekte auf ein Referenzvideo) und
+    // minimax/minimax-h3 (nur audio_output). Solche Modelle als
+    // "image-to-video" zu etikettieren, waere eine falsche Zusage.
+    const hasStartFrame = caps.includes("start_frame");
+    const vcaps = caps.filter((c) => c !== "start_frame");
     if (vcaps.length) parts.push(vcaps.join("+"));
+    const noStartNote = hasStartFrame
+      ? ""
+      : " — no start_frame: not usable with generate_video (it needs a start frame)";
     // Volle Tarifstaffel statt nur der Default-Rate: bei seedance kostet 480p
     // 0.00992, 720p 0.021 und 1080p 0.0486 pollen/s — die Zeile muss das zeigen,
     // sonst plant das LLM mit dem teuersten oder einem falschen Preis.
@@ -176,7 +186,7 @@ function buildPollinationsVideoRows(
     const degraded = cap.health?.status === "degraded" ? " (degraded upstream)" : "";
     rows.push({
       id: cap.name,
-      description: (parts.length > 0 ? `${cap.name} — ${parts.join(", ")}` : cap.name) + degraded,
+      description: (parts.length > 0 ? `${cap.name} — ${parts.join(", ")}` : cap.name) + degraded + noStartNote,
       style: "varies",
       speed: "medium",
       access: cap.paid_only ? "pro" : "free",
@@ -184,7 +194,7 @@ function buildPollinationsVideoRows(
       // Die Video-Liste mischt Pollinations- und HF-Modelle: ohne diese
       // Felder ruft das LLM ein HF-Modil mit dem Default-Backend auf.
       backend: "pollinations",
-      video_task: "image-to-video",
+      ...(hasStartFrame ? { video_task: "image-to-video" as const } : {}),
       ...(cost ? { cost } : {}),
     });
   }
@@ -1781,10 +1791,12 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         - "video": video models for generate_video — Pollinations live rows FIRST
           (full features: durations, resolutions, caps and pollen/s per row), then HF live
           rows (text-to-video + image-to-video tags, provider-enriched — for backend='hf').
-          Every row names its 'backend' ('pollinations' | 'hf') and its 'video_task'
-          ('image-to-video' | 'text-to-video') — generate_video is image-to-video (start
-          frame required), so use a row with video_task='image-to-video' and pass the
-          matching backend.
+          Every row names its 'backend' ('pollinations' | 'hf'). Rows that can take a start
+          frame also carry 'video_task' ('image-to-video' | 'text-to-video'); a row without
+          'video_task' is either text-to-video-only or its task could not be verified — do
+          not use it for generate_video. generate_video is image-to-video (start frame
+          required), so pick a row with video_task='image-to-video' and pass the matching
+          backend.
           Pollinations 'cost' shows the complete resolution rate ladder when prices differ
           (e.g. 480p/720p/1080p pollen/s); "provider-billed" means the catalog has no fixed
           pollen/s for that model. No curated list — both sides are live and therefore current.
@@ -2118,7 +2130,13 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             const lora = loraByModel.get(m.id);
             const row = {
               ...m,
-              cost: costMap[m.id]?.cost ?? m.cost,
+              // HF-Video laeuft ueber Provider-Credits und hat keinen
+              // pollen/s-Tarif: ohne diesen Text waere das Feld einfach leer,
+              // was wie "gratis" aussehen koennte.
+              cost:
+                costMap[m.id]?.cost ??
+                m.cost ??
+                (source === "video" ? "provider credit (HF)" : undefined),
               ...(lora
                 ? { compatible_loras: lora.loras, compatible_loras_count: lora.count }
                 : {}),
