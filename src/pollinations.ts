@@ -112,11 +112,11 @@ export const POLLINATIONS_KNOWN_MODELS: ModelInfo[] = [
     id: "openai/gpt-image-2",
     description:
       "GPT Image 2 — höchste Multi-Image-Fähigkeit (bis 16 Referenzen) und beste " +
-      "Prompt-Treue, token-basiert abgerechnet. Auch ohne Pro-Account nutzbar. " +
-      "Für Edits mit vielen Referenzen oder kniffligen Anweisungen.",
+      "Prompt-Treue, token-basiert abgerechnet. paid_only laut Live-Katalog " +
+      "(Zahlung in pollen). Für Edits mit vielen Referenzen oder kniffligen Anweisungen.",
     style: "photorealistic, detailed",
     speed: "medium",
-    access: "free",
+    access: "pro",
     source: "pollinations",
     cost: "token-basiert",
   },
@@ -150,12 +150,21 @@ export function getPollinationsModels(): ModelInfo[] {
   return POLLINATIONS_KNOWN_MODELS;
 }
 
-/** Kurze Aliase auf kanonische IDs (wie in den Tool-Descriptions dokumentiert). */
+/**
+ * Kurze Aliase auf kanonische IDs. Deckungsgleich mit den Aliasen des
+ * Live-Katalogs (/image/models) fuer die kuratierten Modelle — der Katalog
+ * selbst fuehrt diese Aliase, und die Kosten-Aufloesung (getPollinationsKnownCost)
+ * soll sie auch offline kennen, nicht nur ueber die Live-Map.
+ */
 const POLLINATIONS_KNOWN_ALIASES: Record<string, string> = {
   flux: "black-forest-labs/flux.1-schnell",
   kontext: "black-forest-labs/flux.1-kontext-pro",
   seedream5: "bytedance/seedream-5.0-lite",
   "nanobanana-pro": "google/gemini-3-pro-image",
+  klein: "black-forest-labs/flux.2-klein-4b",
+  "flux-klein": "black-forest-labs/flux.2-klein-4b",
+  "gpt-image-2": "openai/gpt-image-2",
+  "grok-imagine-image-2.0": "x-ai/grok-imagine-image-2.0",
 };
 
 /**
@@ -740,6 +749,8 @@ export interface PollinationsCatalogEntry {
   note?: string;
   health: string;
   paid_only: boolean;
+  /** Preis aus demselben Katalogstand wie die kuratierten Zeilen; fehlt bei nicht-numerischem Tarif. */
+  cost?: string;
 }
 /**
  * Referenz-Faehigkeit eines Pollinations-Modells fuer Listen-Ausgaben.

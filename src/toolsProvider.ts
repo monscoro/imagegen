@@ -1234,8 +1234,9 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "automatic pick by reference count. Blank + auto_model off = configured Pollinations " +
           "edit default. Pick a model whose max_reference_images covers your image count: " +
           "klein (10, cheapest), gpt-image-2 (16), seedream5 (14), nanobanana-pro (14). " +
-          "Do NOT use flux.1-kontext-pro for 2+ images — it drops image 2 silently. " +
-          "Full IDs or the aliases flux/kontext/seedream5; browse with list_models source='pollinations'."
+          "Do NOT use flux.1-kontext-pro for 2+ images - it drops image 2 silently. " +
+          "Full IDs or the row's alias from list_models source='pollinations' " +
+          "(flux, kontext, seedream5, klein, gpt-image-2)."
         ),
         auto_model: z.boolean().default(true).describe(
           "Automatic model selection by reference count (only when model_id is blank): " +
@@ -2048,7 +2049,14 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
                 capabilityMap,
                 models.map((m) => m.id),
                 filter
-              )
+              ).map((row) => {
+                // Kosten aus demselben Katalogstand wie die kuratierten Zeilen
+                // (costMap). Ohne das Feld muesste das LLM gerade bei der
+                // Mehrheit des Live-Katalogs (catalog_extras) den Preis raten —
+                // list_models ist aber die Preisquelle fuer die Modellwahl.
+                const cost = costMap[row.id]?.cost;
+                return cost ? { ...row, cost } : row;
+              })
             : null;
 
         // Der gemeldete Default muss auch wirklich in der Liste stehen — aber
@@ -2200,10 +2208,11 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
               ? "Expert-verified HuggingFace IDs for generate_image backend='hf'. Use list_loras with base_model to find compatible LoRAs."
               : source === "pollinations"
                 ? "Pollinations IDs for generate_image or image_edit with backend='pollinations' (requires pollinationsApiKey). " +
-                  "Canonical IDs preferred, aliases (flux, kontext, seedream5) also work. " +
+                  "Canonical IDs preferred; the catalog's short aliases work too (flux, kontext, seedream5, klein, " +
+                  "gpt-image-2, grok-imagine-image-2.0, nanobanana-pro) - each row lists its own aliases. " +
                   "Each model's 'cost' comes from the same /image/models catalog (12h cache on disk), not a second request. " +
                   "For image_edit pick by 'multi_image'/'max_reference_images'; the catalog value is advisory. " +
-                  "Use full IDs — only flux/kontext/seedream5 are valid aliases. No LoRAs on this backend."
+                  "No LoRAs on this backend."
                 : source === "image-edit"
                   ? "Editing-native IDs for the image_edit tool, taken from the cached image-to-image catalog " +
                     "(curated first, then the most-liked models a provider currently serves). " +
