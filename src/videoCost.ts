@@ -84,6 +84,14 @@ export function formatVideoPricing(cap: PollinationsVideoModelCapabilities): str
  * Kostenschätzung für generate_video: nutzt den Tarif der tatsächlich
  * gewählten Auflösung, sonst die Basisrate, sonst ehrlich "provider-billed".
  * Gerechnet wird nur mit erfolgreich gerenderten Clips.
+ *
+ * Label-Matching: die Tarif-Labels des Katalogs sind nicht immer reine
+ * Aufloesungen — wan-2.7 traegt "1080p text-to-video"/"1080p image-to-video",
+ * kandinsky "From text"/"From a start image". generate_video schickt immer ein
+ * Startframe, der Startframe-Tarif ist also der zutreffende (Reihenfolge:
+ * exakte Aufloesung -> Aufloesung+Startframe-Label -> reines Startframe-Label
+ * ohne Aufloesungs-Token). Sonst faellt die Schaetzung auf die Spanne zurueck
+ * statt den falschen (text-to-video-)Tarif zu nennen.
  */
 export function estimateVideoCost(
   cap: PollinationsVideoModelCapabilities | undefined,
@@ -96,11 +104,27 @@ export function estimateVideoCost(
   const res = opts.resolution ? ` @${opts.resolution}` : "";
   const lookup = cap ? videoRatePoints(cap) : [];
   const wanted = opts.resolution?.toLowerCase();
+  // 1) Label IST die angefragte Aufloesung ("720p").
   const exact = wanted ? lookup.find((p) => p.label.toLowerCase() === wanted) : undefined;
-  const fallback =
-    lookup.find((p) => p.label.toLowerCase() === "default") ??
-    (lookup.length === 1 ? lookup[0] : undefined);
-  const point = exact ?? fallback;
+  // 2) Label traegt die Aufloesung UND den Startframe-Modus
+  //    ("1080p image-to-video"), 3) nur den Modus ("From a start image" —
+  //    ohne Aufloesungs-Token, sonst waere der 720p-Tarif ein Modell mit
+  //    1080p-Request der falsche).
+  const startFrame = /image-to-video|start image/;
+  const hasResToken = /\d+[pk]/;
+  const byMode =
+    (wanted
+      ? lookup.find(
+          (p) => p.label.toLowerCase().includes(wanted) && startFrame.test(p.label.toLowerCase())
+        )
+      : undefined) ??
+    lookup.find((p) => !hasResToken.test(p.label) && startFrame.test(p.label.toLowerCase()));
+  // Fallback nur, wenn es GENAU einen Tarifpunkt gibt: der ungelabelte
+  // Basistarif ("default") einer Mehrpunkt-Liste ist keiner bestimmten
+  // Aufloesung zuzuordnen — ihn als Preis der angefragten Aufloesung zu
+  // zeigen, waere ein falsches Geldversprechen. Dann lieber die Spanne.
+  const fallback = lookup.length === 1 ? lookup[0] : undefined;
+  const point = exact ?? byMode ?? fallback;
   if (point && opts.duration !== null) {
     const total = point.rate * opts.duration * opts.rendered;
     const at = point.label.toLowerCase() === "default" ? res : ` @${point.label}`;

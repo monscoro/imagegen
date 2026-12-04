@@ -138,6 +138,64 @@ check(
   estimateVideoCost(undefined, { rendered: 1, requested: 1, duration: 2, resolution: "480p" })
 );
 
+// Labels koennen den Eingabemodus tragen: generate_video schickt immer ein
+// Startframe, der Startframe-Tarif ist der zutreffende - nicht der
+// text-to-video-Tarif derselben Aufloesung und nicht die Spanne.
+const wan = {
+  name: "alibaba/wan-2.7",
+  pricing: { currency: "pollen", completionVideoSeconds: "0.1" },
+  pricing_variants: [
+    { name: "1080p text-to-video", label: "1080p text-to-video", pricing: { currency: "pollen", completionVideoSeconds: "0.1" } },
+    { name: "1080p image-to-video", label: "1080p image-to-video", pricing: { currency: "pollen", completionVideoSeconds: "0.15" } },
+  ],
+  pricing_default_label: "720p",
+  resolutions: ["720p", "1080p"],
+};
+eq(
+  "estimated_cost: Startframe-Tarif statt text-to-video (wan, 1080p)",
+  estimateVideoCost(wan, { rendered: 1, requested: 1, duration: 5, resolution: "1080p" }),
+  "1 clip(s) × 5s × 0.15 pollen/s @1080p image-to-video = ~0.75 pollen"
+);
+eq(
+  "estimated_cost: exakte Aufloesung gewinnt vor Modus-Label (wan, 720p)",
+  estimateVideoCost(wan, { rendered: 1, requested: 1, duration: 5, resolution: "720p" }),
+  "1 clip(s) × 5s × 0.1 pollen/s @720p = ~0.5 pollen"
+);
+
+// kandinsky: Tarif nach Eingabemodus ohne Aufloesungs-Token im Label.
+const kandinsky = {
+  name: "kandinskylab/kandinsky-6.0-lite",
+  pricing: { currency: "pollen", completionVideoSeconds: "0.032" },
+  pricing_variants: [
+    { name: "From a start image", label: "From a start image", pricing: { currency: "pollen", completionVideoSeconds: "0.034" } },
+  ],
+  pricing_default_label: "From text",
+  resolutions: ["480p"],
+};
+eq(
+  "estimated_cost: reines Startframe-Label greift (kandinsky)",
+  estimateVideoCost(kandinsky, { rendered: 1, requested: 1, duration: 2, resolution: "480p" }),
+  "1 clip(s) × 2s × 0.034 pollen/s @From a start image = ~0.068 pollen"
+);
+
+// Ungelabelter Basistarif (kein pricing_default_label) plus Varianten: der
+// Basistarif ist keiner Aufloesung zugeordnet und darf nicht als Preis der
+// angefragten Aufloesung erscheinen - dann lieber die Spanne.
+const unlabeled = {
+  name: "unlabeled",
+  pricing: { currency: "pollen", completionVideoSeconds: "0.021" },
+  pricing_variants: [
+    { name: "480p", label: "480p", pricing: { currency: "pollen", completionVideoSeconds: "0.0099225" } },
+  ],
+  resolutions: ["480p", "720p", "1080p"],
+};
+check(
+  "estimated_cost: ungelabelter Basistarif wird nicht als Preis der Aufloesung ausgegeben",
+  estimateVideoCost(unlabeled, { rendered: 1, requested: 1, duration: 2, resolution: "1080p" })
+    .includes("rate depends on resolution (0.00992–0.021 pollen/s)"),
+  estimateVideoCost(unlabeled, { rendered: 1, requested: 1, duration: 2, resolution: "1080p" })
+);
+
 // --- 3) Preis-Parsing -------------------------------------------------------
 
 check("Preise als String werden geparst", parsePollenRate("0.021021") === 0.021021);
