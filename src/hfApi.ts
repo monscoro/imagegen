@@ -240,13 +240,50 @@ function indexFromDisk(): {
   index: Map<string, HFCatalogEntry>;
   fetchedAt: number;
   incompleteTasks: ReadonlySet<HFTask>;
+  models: HFCatalogEntry[];
 } | null {
   const disk = readHfCatalogCache();
   if (!disk) return null;
   const index = indexHfCatalog(disk.models);
   return index.size > 0
-    ? { index, fetchedAt: disk.fetchedAt, incompleteTasks: new Set(disk.incompleteTasks) }
+    ? {
+        index,
+        fetchedAt: disk.fetchedAt,
+        incompleteTasks: new Set(disk.incompleteTasks),
+        models: disk.models,
+      }
     : null;
+}
+
+/**
+ * Teilabruf mit dem Altbestand zusammenfuehren.
+ *
+ * Faellt beim Holen eine Task-Seite aus (Timeout, 5xx), wurde die komplette
+ * Datei vorher mit dem Teilbestand ueberschrieben — die Zuordnung des
+ * ausgefallenen Tasks war damit fuer 12h weg. Jetzt bleiben die alten
+ * Eintraege dieses Tasks erhalten; nur wenn der Altbestand fuer den Task
+ * ebenfalls nichts hergibt, bleibt er unvollstaendig.
+ */
+export function mergeCatalogTasks(
+  fresh: { models: HFCatalogEntry[]; incompleteTasks: HFTask[] },
+  previous: HFCatalogEntry[] | null
+): { models: HFCatalogEntry[]; incompleteTasks: HFTask[] } {
+  if (fresh.incompleteTasks.length === 0 || !previous || previous.length === 0) {
+    return { models: fresh.models, incompleteTasks: fresh.incompleteTasks };
+  }
+  const models = [...fresh.models];
+  const stillIncomplete: HFTask[] = [];
+  for (const task of fresh.incompleteTasks) {
+    const old = previous.filter((e) => e.task === task);
+    if (old.length > 0) {
+      models.push(...old);
+    } else {
+      // Weder neu noch alt vorhanden: der Task bleibt unvollstaendig, damit
+      // die Filterkette "nicht gelistet" nicht als "kein Provider" liest.
+      stillIncomplete.push(task);
+    }
+  }
+  return { models, incompleteTasks: stillIncomplete };
 }
 
 async function loadHfCatalog(): Promise<Map<string, HFCatalogEntry>> {
@@ -267,7 +304,12 @@ async function loadHfCatalog(): Promise<Map<string, HFCatalogEntry>> {
   // 3) Neu holen.
   try {
     const raw = await fetchHfCatalog();
-    const index = indexHfCatalog(raw.models);
+    // Teilabruf: alte Eintraege der ausgefallenen Tasks behalten (siehe
+    // mergeCatalogTasks). Sonst waere die Zuordnung eines Tasks nach einem
+    // einzelnen 5xx fuer 12h weg — die README-Zusage "one timeout cannot
+    // cost you the mapping for 12 hours" waere falsch.
+    const merged = mergeCatalogTasks(raw, disk?.models ?? null);
+    const index = indexHfCatalog(merged.models);
     if (index.size === 0) {
       throw new Error("HF model catalog contained no usable model entries.");
     }
@@ -275,9 +317,9 @@ async function loadHfCatalog(): Promise<Map<string, HFCatalogEntry>> {
     // Auch ein unvollstaendiger Katalog wird geschrieben (die drei gelungenen
     // Seiten sind mehr wert als ein Komplettverlust) — incompleteTasks wandert
     // mit, damit die Filterkette die Luecke nicht als "kein Provider" liest.
-    writeHfCatalogCache(raw.models, raw.incompleteTasks, fetchedAt);
+    writeHfCatalogCache(merged.models, merged.incompleteTasks, fetchedAt);
     lastHfFetchFailureAt = 0;
-    return rememberHfCatalog(index, fetchedAt, new Set(raw.incompleteTasks));
+    return rememberHfCatalog(index, fetchedAt, new Set(merged.incompleteTasks));
   } catch (error) {
     lastHfFetchFailureAt = Date.now();
     // 4) lieber veraltete Katalogdaten liefern als gar keine. Ohne Platten-Cache
@@ -508,10 +550,16 @@ export async function getProviderModels(
   if (!res.ok) throw new Error(`HF API error: ${res.status} ${res.statusText}`);
 
   // providerQueried=true: die ?inference_provider=-Query belegt selbst die
+  // Katalog VOR der Filterkette: keepUsableModels() braucht den Katalog, um
+  // "bekannt, aber kein live-Provider" von "unbekannt" zu trennen. Ohne
+  // geladenen Katalog (erster Aufruf im Prozess) faellt die Pruefung komplett
+  // aus — und das ungefilterte Ergebnis landete dann 12h im Cache. Der
+  // Video-Pfad macht es seit jeher richtig.
+  await ensureCatalogBestEffort();
+
   // Verfuegbarkeit, unbekannte Modelle bleiben drin (siehe keepUsableModels).
   const models = keepUsableModels((await res.json()) as HFModel[], limit, true, ["text-to-image"]);
 
-  await ensureCatalogBestEffort();
   const result = models.map((m) =>
     toModelInfo(m, "provider", `${m.id} — Text-to-Image model via ${provider}`, provider)
   );
@@ -539,9 +587,11 @@ export async function getTrendingModels(
   // coversTasks deckt sich mit dem pipeline_tag der URL oben — nicht mit dem
   // Namen der Liste. Eine Liste ohne pipeline_tag wuerde hier alle vier
   // Katalog-Tasks nennen muessen.
+  // Katalog zuerst (siehe getProviderModels): sonst faellt die
+  // Provider-Pruefung beim ersten Aufruf im Prozess aus.
+  await ensureCatalogBestEffort();
   const models = keepUsableModels((await res.json()) as HFModel[], limit, false, ["text-to-image"]);
 
-  await ensureCatalogBestEffort();
   const result = models.map((m) =>
     toModelInfo(m, "trending", `${m.id} — Trending text-to-image model`)
   );
@@ -565,9 +615,11 @@ export async function getDownloadedModels(
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(HF_LIST_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`HF API error: ${res.status} ${res.statusText}`);
 
+  // Katalog zuerst (siehe getProviderModels): sonst faellt die
+  // Provider-Pruefung beim ersten Aufruf im Prozess aus.
+  await ensureCatalogBestEffort();
   const models = keepUsableModels((await res.json()) as HFModel[], limit, false, ["text-to-image"]);
 
-  await ensureCatalogBestEffort();
   const result = models.map((m) =>
     toModelInfo(m, "downloads", `${m.id} — Popular text-to-image model`)
   );
