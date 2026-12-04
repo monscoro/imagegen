@@ -93,7 +93,7 @@ const ctl = {
     videoText.includes("cheapest") || videoText.includes("guenstigste"),
     videoText.slice(0, 120));
   check("generate_video nennt Backend und Task der Video-Liste",
-    videoText.includes("backend='hf'") || videoText.includes("backend"),
+    videoText.includes("backend='hf'") && videoText.includes("list_models source='video'"),
     videoText.slice(0, 120));
 
   const models = byName.get("list_models");

@@ -62,7 +62,7 @@ check("Startzustand in frischem Working Dir: keine aktiven Profile", getActiveId
 check("Startzustand: keine aktiven Records", getActiveRecordRefs().length === 0);
 
 // --- 2) Aktivieren in A ------------------------------------------------------
-addActiveDirective("pose-action", "");
+addActiveDirective("pose-action");
 check("A: Profil nach Aktivierung aktiv", getActiveIds().includes("pose-action"));
 
 // --- 3) Wechsel nach B: Stack darf NICHT mitkommen ---------------------------
@@ -83,7 +83,7 @@ check("A: Stack nach Rueckkehr wieder vorhanden", getActiveIds().includes("pose-
 // Fall, den der Broker (Preprocessor setzt den Key pro Turn) verhindert.
 bindActiveScope(ctlFor(dirB));
 bindRecordScope(ctlFor(dirB));
-addActiveDirective("interaction", "");
+addActiveDirective("interaction");
 check("B: eigener Stack, A unberuehrt", getActiveIds().includes("interaction") && !getActiveIds().includes("pose-action"),
   getActiveIds().join(","));
 
@@ -111,7 +111,7 @@ bindActiveScope(ctlNone);
 bindRecordScope(ctlNone);
 check("ohne Working Dir: nichts aus A/B aktiv", getActiveIds().length === 0,
   getActiveIds().join(","));
-addActiveDirective("narrative", "");
+addActiveDirective("narrative");
 check("ohne Working Dir: Aktivierung wird gespeichert", getActiveIds().includes("narrative"));
 check(
   "ohne Working Dir: (none)-Bucket im Cache, nicht in A",
