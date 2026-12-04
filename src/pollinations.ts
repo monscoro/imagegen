@@ -344,6 +344,22 @@ export interface PollinationsEditModelCapabilities {
     completionImageTokens?: number | string;
     promptImageTokens?: number | string;
   };
+  /** true = Pauschalpreis pro Bild; dann gilt promptImageTokens als Preis pro Referenzbild. */
+  flat_rate?: boolean;
+  /**
+   * Tarifstaffeln (Qualitaet/Groesse), z.B. grok-imagine-image-2.0:
+   * "Low · 1K" 0.04, "Low · 2K" 0.06, "Medium · 2K" 0.08.
+   */
+  pricing_variants?: {
+    name?: string;
+    label?: string;
+    description?: string;
+    pricing?: {
+      currency?: string;
+      completionImageTokens?: number | string;
+      promptImageTokens?: number | string;
+    };
+  }[];
   health?: { status?: string; success_rate?: number; requests?: number };
 }
 
