@@ -231,6 +231,65 @@ const preNone = preCtl(() => { throw new Error("not attached to a working direct
   Date.now = realNow;
   resetPredictionScopeKey();
 
+  // --- 11) Injektion ohne Duplikate: Regeln 1x, Block bei Aenderung ---------
+  // Das Preprocessor-Ergebnis wandert in die History, und die History ist das,
+  // was das Modell sieht. Unveraenderte Teile duerfen nicht erneut injiziert
+  // werden (Regeln = ~10 KB pro Turn), geaenderte Bloecke muessen es.
+  const RULES_MARKER = "[System: Image Generation Plugin]";
+  const asHistory = (texts) => texts.map((t) => ({ getText: () => t }));
+  const blockIdOf = (text) => {
+    const m = [...text.matchAll(/injection-id: block=([a-z0-9]+)/g)];
+    return m.length > 0 ? m[m.length - 1][1] : null;
+  };
+  let fakeHistory = [];
+  const preHist = {
+    getWorkingDirectory: () => dirA,
+    pullHistory: async () => fakeHistory,
+    needsNaming: async () => false,
+    suggestName: () => {},
+    getPluginConfig: () => ({ get: () => undefined }),
+  };
+
+  fakeHistory = [];
+  const turn1 = await renderFor(preHist);
+  check("Turn 1 injiziert Regeln UND Block mit block-id",
+    turn1.includes(RULES_MARKER) && turn1.includes("== ACTIVE IMAGE SYSTEM PROMPT ==") &&
+      blockIdOf(turn1) !== null,
+    turn1.slice(0, 120));
+
+  fakeHistory = asHistory([turn1]);
+  const turn2 = await renderFor(preHist);
+  check("Turn 2 injiziert nichts doppelt (nur die Nutzernachricht)",
+    turn2.trim() === "Hallo" && !turn2.includes(RULES_MARKER) && !turn2.includes("== ACTIVE"),
+    turn2.slice(0, 120));
+
+  // Aktivierung: der Block aendert sich, die Regeln bleiben draussen.
+  addActiveDirective("narrative");
+  const turn3 = await renderFor(preHist);
+  check("Block-Aenderung injiziert nur den Block, nicht die Regeln",
+    !turn3.includes(RULES_MARKER) && turn3.includes("narrative") &&
+      blockIdOf(turn3) !== null && blockIdOf(turn3) !== blockIdOf(turn1),
+    turn3.slice(0, 120));
+
+  // Leerer Stack (dirC): fruehere Bloecke werden widerrufen, genau einmal.
+  const preC = {
+    getWorkingDirectory: () => dirC,
+    pullHistory: async () => fakeHistory,
+    needsNaming: async () => false,
+    suggestName: () => {},
+    getPluginConfig: () => ({ get: () => undefined }),
+  };
+  fakeHistory = asHistory([turn1]);
+  const turn4 = await renderFor(preC);
+  check("leerer Stack widerruft fruehere ACTIVE-Bloecke",
+    turn4.includes("Keine aktiven Eintraege") && !turn4.includes(RULES_MARKER),
+    turn4.slice(0, 120));
+  fakeHistory = asHistory([turn1, turn4]);
+  const turn5 = await renderFor(preC);
+  check("Widerruf wird nicht wiederholt",
+    !turn5.includes("Keine aktiven") && turn5.trim() === "Hallo",
+    turn5.slice(0, 120));
+
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 
   if (failures > 0) {

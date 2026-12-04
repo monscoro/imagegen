@@ -109,6 +109,9 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
   exakte id/Keyword = Volltext. Records sind on-demand und nur wirksam, solange sie aktiv sind.
 - Eigene Inhalte: Userbeschreibungen via inclination_prompt_manage({store:"profile", action:"create", …}) zu Profilen,
   via store:"record"/action:"create" (aspect pflicht) zu Büchern mit Fachbegriffen ausbauen.
+- Verlauf-Regel: es gilt IMMER nur der jüngste injizierte ACTIVE-Block (IMAGE/VIDEO), erkennbar an seiner
+  [injection-id]-Marke. Ältere ACTIVE-Blöcke im Chat-Verlauf sind überholt, auch wenn sie noch lesbar sind.
+  Ein Block "Keine aktiven Einträge mehr" hebt alle früheren Blöcke auf.
 
 == AFTER GENERATION ==
 Always report the full file path where the image was saved and the model used.`;
@@ -140,6 +143,71 @@ function stripInclinationRules(rules: string): string {
     out.push(line);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+/** Marker des Regelblocks — steht auch in alten Chat-Verlaeufen (vor block-id). */
+const RULES_MARKER = "[System: Image Generation Plugin]";
+
+/**
+ * Widerruf-Block: wenn der Stack leer wird, muessen die ACTIVE-Bloecke frueherer
+ * Turns explizit ausser Kraft gesetzt werden — sie stehen sonst weiter in der
+ * History und steuern den Prompt. Die Verlauf-Regel der Regeln sagt: der
+ * juengste Block gewinnt, dieser hier hebt alle auf.
+ */
+const REVOCATION_BLOCK =
+  "\n\n== ACTIVE BLOCKS ==\nKeine aktiven Eintraege mehr - alle frueheren ACTIVE IMAGE/VIDEO-Bloecke in diesem Chat sind ueberholt.";
+
+/** Stabiler Kurz-Hash (FNV-1a, base36) fuer die Block-Aenderungserkennung. */
+function contentStamp(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+/**
+ * Text des Chat-Verlaufs. `pullHistory()` liefert eine `Chat`-Instanz (mit
+ * getMessagesArray/getText), die Test-Fakes einfache Arrays — beides wird
+ * hier zusammengefasst. Fehler: leerer String, dann injiziert die
+ * Marker-Pruefung wie bisher (fail-open).
+ */
+function historyText(history: unknown): string {
+  try {
+    const withAccessor = history as { getMessagesArray?: () => unknown[] };
+    const messages: unknown[] = Array.isArray(history)
+      ? history
+      : typeof withAccessor?.getMessagesArray === "function"
+        ? withAccessor.getMessagesArray()
+        : [];
+    const out: string[] = [];
+    for (const msg of messages) {
+      const getText = (msg as { getText?: () => string })?.getText;
+      if (typeof getText === "function") {
+        out.push(getText.call(msg));
+        continue;
+      }
+      const content = (msg as { content?: unknown })?.content;
+      if (typeof content === "string") {
+        out.push(content);
+      } else if (Array.isArray(content)) {
+        for (const part of content) {
+          const t = (part as { text?: unknown })?.text;
+          if (typeof t === "string") out.push(t);
+        }
+      }
+    }
+    return out.join("\n");
+  } catch {
+    return "";
+  }
+}
+
+/** Block-id des ZULETZT injizierten Blocks (alle frueheren sind überholt). */
+function lastBlockStamp(histText: string): string | undefined {
+  const matches = [...histText.matchAll(/injection-id: block=([a-z0-9]+)/g)];
+  return matches.length > 0 ? matches[matches.length - 1][1] : undefined;
 }
 
 /** Scope-Split: "both" steht in beiden Bloecken (Motion-Anteile werden automatisch in den VIDEO-Block verschoben). */
@@ -306,22 +374,40 @@ export async function promptPreprocessor(
       .join("\n")
       .replace(/\n{3,}/g, "\n\n");
   }
-  const fullRules = `${rules}${activeBlock}`;
-
-  if (history.length === 0) {
-    if (await ctl.needsNaming()) {
-      const text = userMessage.getText().trim();
-      const name = text.length > 0 ? text.slice(0, 60).replace(/\s+/g, " ") : "Session";
-      ctl.suggestName(name);
-    }
-    return `${fullRules}\n\n${userMessage.getText()}`;
-  }
-  // For follow-up turns, keep SYSTEM_RULES + active directive visible (otherwise LLM loses routing/guidelines)
+  // Injektion nur noch bei Bedarf: das Preprocessor-Ergebnis wandert in die
+  // Chat-History (SDK-Verhalten: "the modified result will be saved in the
+  // chat history"), und die History ist genau das, was das Modell sieht.
+  // Was dort schon steht, wird NICHT erneut eingefuegt: die Regeln einmal pro
+  // Chat (Marker-Suche — greift auch in Alt-Verlaeufen ohne block-id), der
+  // ACTIVE-Block nur bei Aenderung (block-id-Marke). Verschwindet etwas aus
+  // der History (Kompaktierung), faellt die Pruefung auf und injiziert erneut.
   const msgText = userMessage.getText();
-  if (activeBlock) {
-    return `${fullRules}\n\n${msgText}`;
+  const histText = historyText(history);
+  const rulesPresent = histText.includes(RULES_MARKER);
+  const hadOldBlocks = /== ACTIVE [A-Z]/.test(histText);
+  const prevStamp = lastBlockStamp(histText);
+  const payload = activeBlock || REVOCATION_BLOCK;
+  const stamp = contentStamp(payload);
+  // Leerer Stack: nur einmal widerrufen (solange fruehere Bloecke in der
+  // History stehen und noch kein Widerruf die aktuelle Marke traegt).
+  const blockNeeded = activeBlock
+    ? prevStamp !== stamp
+    : hadOldBlocks && prevStamp !== stamp;
+
+  const parts: string[] = [];
+  if (!rulesPresent) parts.push(rules);
+  if (blockNeeded) {
+    parts.push(
+      `${payload}\n[injection-id: block=${stamp} - es gilt nur dieser Block; ` +
+        "aeltere ACTIVE-Bloecke im Verlauf sind ueberholt]"
+    );
   }
-  // Even without active directive, re-inject routing on follow-ups to avoid loss after turn 1.
-  // `rules` (nicht SYSTEM_RULES) nehmen: bei ausgeschaltetem Config-Schalter bleibt der Strip erhalten.
-  return `${rules}\n\n${msgText}`;
+
+  if (history.length === 0 && (await ctl.needsNaming())) {
+    const text = msgText.trim();
+    const name = text.length > 0 ? text.slice(0, 60).replace(/\s+/g, " ") : "Session";
+    ctl.suggestName(name);
+  }
+  if (parts.length === 0) return msgText;
+  return `${parts.join("").replace(/^\n+/, "")}\n\n${msgText}`;
 }
