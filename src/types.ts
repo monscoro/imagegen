@@ -73,7 +73,7 @@ export interface LoRAListResult {
   note?: string;
 }
 
-export type DirectiveSource = "curated" | "config" | "user";
+export type DirectiveSource = "curated" | "user";
 
 /** Wirkungsbereich: "image" = Standbilder (Default), "video" = nur Motion/Choreo, "both" = beides. */
 export type InclinationScope = "image" | "video" | "both";

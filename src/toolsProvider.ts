@@ -379,7 +379,7 @@ function suggestIds(candidates: string[], target: string): string[] {
 }
 
 function profileNotFound(clean: string): Error {
-  const close = suggestIds(getAllDirectives("").map((d) => d.id), clean);
+  const close = suggestIds(getAllDirectives().map((d) => d.id), clean);
   return new Error(
     `Profil "${clean}" nicht gefunden.` +
       (close.length ? ` Meintest du: ${close.join(", ")}?` : "") +
@@ -2275,8 +2275,8 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         const full = detail === "full";
         const f = filter.trim().toLowerCase();
         const profiles = ballerinaEnabled
-          ? getAllDirectives("")
-          : getAllDirectives("").filter((d) => !isBallerinaProfile(d.id));
+          ? getAllDirectives()
+          : getAllDirectives().filter((d) => !isBallerinaProfile(d.id));
         const activeProfileIds = ballerinaEnabled
           ? getActiveIds()
           : getActiveIds().filter((id) => !isBallerinaProfile(id));
@@ -2546,7 +2546,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
               case "create": {
                 if (!description.trim()) throw new Error("description ist Pflicht für profile.create.");
                 if (!prompt.trim()) throw new Error("prompt ist Pflicht für profile.create.");
-                const created = createDirective(cleanName, description, prompt, "", scope);
+                const created = createDirective(cleanName, description, prompt, scope);
                 return json({
                   success: true,
                   store,
@@ -2566,22 +2566,21 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
                   cleanName,
                   hasDesc ? description : undefined,
                   hasPrompt ? prompt : undefined,
-                  "",
                   hasScope ? scope : undefined
                 );
                 return json({ success: true, store, action, directive: updated, ...stack(), message: `Profil "${updated.id}" aktualisiert.` });
               }
               case "delete": {
-                deleteDirective(cleanName, "");
+                deleteDirective(cleanName);
                 return json({ success: true, store, action, deleted: cleanName, ...stack(), message: `Profil "${cleanName}" gelöscht.` });
               }
               case "get": {
-                const found = getDirectiveById(cleanName, "");
+                const found = getDirectiveById(cleanName);
                 if (!found) throw profileNotFound(cleanName);
                 return json({ success: true, store, action, directive: found, is_active: getActiveIds().includes(found.id), ...stack() });
               }
               case "activate": {
-                const found = getDirectiveById(cleanName, "");
+                const found = getDirectiveById(cleanName);
                 if (!found) throw profileNotFound(cleanName);
                 if (getActiveIds().includes(cleanName)) {
                   return json({
@@ -2593,7 +2592,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
                     message: `Profil "${cleanName}" ist bereits aktiv — keine Änderung.`,
                   });
                 }
-                const activated = addActiveDirective(cleanName, "");
+                const activated = addActiveDirective(cleanName);
                 return json({
                   success: true,
                   store,
@@ -2604,7 +2603,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
                 });
               }
               case "deactivate": {
-                const found = getDirectiveById(cleanName, "");
+                const found = getDirectiveById(cleanName);
                 if (!found) throw profileNotFound(cleanName);
                 if (!getActiveIds().includes(cleanName)) {
                   return json({

@@ -144,12 +144,11 @@ function stripInclinationRules(rules: string): string {
 
 /** Scope-Split: "both" steht in beiden Bloecken (muss motion-safe formuliert sein). */
 function buildActiveDirectiveBlock(
-  configText: string,
   includeBallerina = true,
   videoEnabled = true
 ): string {
   try {
-    const rawActives = getActiveDirectives(configText);
+    const rawActives = getActiveDirectives();
     const rawRecords = getActiveRecords();
     // Experiment-Schalter aus: Ballerina-Eintraege wirken wie nicht aktiv
     // (Stack bleibt gespeichert und lebt bei Re-Enable wieder auf).
@@ -260,7 +259,7 @@ export async function promptPreprocessor(
     // Config nicht lesbar → bisheriges Verhalten (an) beibehalten.
   }
   const activeBlock =
-    inclinationsEnabled && hasScope ? buildActiveDirectiveBlock("", ballerinaEnabled, videoEnabled) : "";
+    inclinationsEnabled && hasScope ? buildActiveDirectiveBlock(ballerinaEnabled, videoEnabled) : "";
   let rules = inclinationsEnabled ? SYSTEM_RULES : stripInclinationRules(SYSTEM_RULES);
   if (!videoEnabled) {
     // Video-Routing raus (Tool ist dann nicht registriert) — eine Zeile,
