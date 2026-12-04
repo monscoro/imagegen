@@ -714,6 +714,25 @@ export async function getHfImageEditModels(limit: number = 20): Promise<ModelInf
   return result.slice(0, limit);
 }
 
+/**
+ * Kurzer Fingerprint des HF-Tokens fuer den Cache-Key. Der Token aendert das
+ * Ergebnis (gated Repos, Sichtbarkeit), der Cache-Key muss ihn also abbilden
+ * — sonst liefert eine Suche mit Token A die Treffer von Token B fuer 12h.
+ * Gehasht, nicht im Klartext: der Key ist prozesslokal, aber ein Hash ist
+ * trotzdem die unauffaelligere Form.
+ */
+function tokenFingerprint(token?: string): string {
+  if (!token) return "anon";
+  let hash = 0;
+  for (let i = 0; i < token.length; i++) {
+    hash = (hash * 31 + token.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+/** Leeres Suchergebnis: kurz halten, nicht 12h. */
+const EMPTY_RESULT_TTL_MS = 10 * 60 * 1000;
+
 export async function getLoRAsForModel(
   baseModel: string,
   search: string = "",
@@ -722,34 +741,40 @@ export async function getLoRAsForModel(
 ): Promise<LoRAInfo[]> {
   // Prozess-Cache (Phase 2.B, 12h wie list_models): LoRA-Suchen sind
   // user-spezifisch und klein — kein Platten-Cache, Key mit allen Parametern.
-  const cacheKey = `${baseModel.toLowerCase().trim()}|${search.toLowerCase().trim()}|${limit}`;
+  // Normalisiert wird EINMAL: der Key und die Query muessen dieselbe
+  // Schreibweise sehen, sonst teilen sich " Anime" und "anime" einen Key,
+  // obwohl sie unterschiedlich gefragt werden.
+  const baseKey = baseModel.trim();
+  const searchKey = search.trim();
+  const cacheKey =
+    `${baseKey.toLowerCase()}|${searchKey.toLowerCase()}|${limit}|${tokenFingerprint(token)}`;
   const cached = getCachedLoRAs(cacheKey);
   if (cached) return cached;
 
-  const modelKey = baseModel.toLowerCase();
+  const modelKey = baseKey.toLowerCase();
   let query: string;
 
   if (modelKey.includes("flux")) {
-    query = search ? `${search} flux lora` : "flux lora";
+    query = searchKey ? `${searchKey.toLowerCase()} flux lora` : "flux lora";
   } else if (modelKey.includes("sdxl") || modelKey.includes("stable-diffusion")) {
-    query = search ? `${search} sdxl lora` : "sdxl lora";
+    query = searchKey ? `${searchKey.toLowerCase()} sdxl lora` : "sdxl lora";
   } else if (modelKey.includes("krea")) {
-    query = search ? `${search} krea lora` : "krea lora";
+    query = searchKey ? `${searchKey.toLowerCase()} krea lora` : "krea lora";
   } else if (modelKey.includes("qwen")) {
-    query = search ? `${search} qwen lora` : "qwen lora";
+    query = searchKey ? `${searchKey.toLowerCase()} qwen lora` : "qwen lora";
   } else if (modelKey.includes("wan")) {
-    query = search ? `${search} wan lora` : "wan lora";
+    query = searchKey ? `${searchKey.toLowerCase()} wan lora` : "wan lora";
   } else if (modelKey.includes("ltx")) {
-    query = search ? `${search} ltx lora` : "ltx lora";
+    query = searchKey ? `${searchKey.toLowerCase()} ltx lora` : "ltx lora";
   } else if (modelKey.includes("hunyuan")) {
-    query = search ? `${search} hunyuan video lora` : "hunyuan video lora";
+    query = searchKey ? `${searchKey.toLowerCase()} hunyuan video lora` : "hunyuan video lora";
   } else if (modelKey.includes("cogvideo")) {
-    query = search ? `${search} cogvideo lora` : "cogvideo lora";
+    query = searchKey ? `${searchKey.toLowerCase()} cogvideo lora` : "cogvideo lora";
   } else if (modelKey.includes("minimax")) {
     // "minimax" allein trifft auch Text-Modelle — Video-Disambiguierung noetig.
-    query = search ? `${search} minimax video lora` : "minimax video lora";
+    query = searchKey ? `${searchKey.toLowerCase()} minimax video lora` : "minimax video lora";
   } else {
-    query = search || `${baseModel.split("/").pop()} lora`;
+    query = searchKey.toLowerCase() || `${baseKey.split("/").pop()?.toLowerCase() ?? ""} lora`;
   }
 
   const url = `${HF_API_BASE}/models?search=${encodeURIComponent(query)}&filter=lora&sort=downloads&limit=${limit}`;
@@ -792,7 +817,14 @@ export async function getLoRAsForModel(
       return family ? matchesVideoFamily(loraBase) === family : false;
     });
 
-  setCachedLoRAs(cacheKey, result);
+  // Leere Treffer werden nur kurz gehalten: HF-Suche ist pingelig, ein
+  // transientes Leerergebnis ist von "diese LoRA existiert nicht" nicht zu
+  // unterscheiden - 12h lang waere das eine falsche Aussage ans LLM.
+  setCachedLoRAs(
+    cacheKey,
+    result,
+    result.length === 0 ? EMPTY_RESULT_TTL_MS : undefined
+  );
   return result;
 }
 

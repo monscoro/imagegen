@@ -5,6 +5,8 @@ const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 interface ModelCacheEntry<T = ModelInfo> {
   fetchedAt: number;
   models: T[];
+  /** Optionale kuerzere TTL. Ein leeres Suchergebnis wird kurz gehalten. */
+  ttlMs?: number;
 }
 
 interface ModelCache {
@@ -26,7 +28,8 @@ let cache: ModelCache = {
 
 function isCacheValid(entry: ModelCacheEntry<unknown> | null): boolean {
   if (!entry) return false;
-  return Date.now() - entry.fetchedAt < CACHE_TTL_MS;
+  const ttl = entry.ttlMs ?? CACHE_TTL_MS;
+  return Date.now() - entry.fetchedAt < ttl;
 }
 
 export function getCachedProviderModels(provider: string, limit: number): ModelInfo[] | null {
@@ -89,11 +92,12 @@ export function getCachedLoRAs(key: string): LoRAInfo[] | null {
   return entry?.models ?? null;
 }
 
-export function setCachedLoRAs(key: string, loras: LoRAInfo[]): void {
+export function setCachedLoRAs(key: string, loras: LoRAInfo[], ttlMs?: number): void {
   // Prozesslokal, 12h TTL, kein Platten-Cache (klein, user-spezifisch).
   cache.lora[key] = {
     fetchedAt: Date.now(),
     models: loras,
+    ...(ttlMs !== undefined ? { ttlMs } : {}),
   };
 }
 
