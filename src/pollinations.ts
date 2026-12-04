@@ -30,7 +30,7 @@ import { getCacheFile } from "./cachePaths";
  * Rollen der kuratierten Auswahl (Preise = pollen pro Bild, live geprüft):
  * - `black-forest-labs/flux.1-schnell`: T2I-Standard, ~0.002, gratis, Default
  * - `black-forest-labs/flux.1-kontext-pro`: präziseste Edits, 1 Referenz, gratis, STRENGE Filter
- * - `x-ai/grok-imagine-image-quality`: Default-Edit, wenige Filter, quality-Parameter
+ * - `x-ai/grok-imagine-image-2.0`: Default-Edit, wenige Filter, quality-Parameter, bis 3 Refs
  * - `black-forest-labs/flux.2-klein-4b`: günstigstes Multi-Referenz, ~0.005, 10 Refs, gratis
  * - `openai/gpt-image-2`: 16 Referenzen, beste Prompt-Treue, token-basiert
  * - `bytedance/seedream-5.0-lite`: ab 1920x1920, 14 Refs, paid_only, STRENGE Filter
@@ -42,11 +42,16 @@ export const POLLINATIONS_DEFAULT_MODEL = "black-forest-labs/flux.1-schnell";
  * Default-Edit-Modell für backend='pollinations' (POST /v1/images/edits).
  * bewusst NICHT restriktiv: kontext/seedream haben strenge Filter, die
  * Fashion-Editorial flaggen und Credits verbrennen (fehlgeschlagene Edits kosten).
- * grok-imagine-image-quality: healthy, edit-fähig, wenige Filter, quality-Parameter.
- * Günstige Alternative für viele Referenzen: flux.2-klein-4b (~0.005, 10 Refs, gratis).
+ * grok-imagine-image-2.0: healthy, edit-fähig, wenige Filter, quality-Parameter,
+ * bis zu 3 Referenzen, paid_only (API-Key nötig, ~0.06 pollen/Bild).
+ * Günstige Alternative für viele Referenzen: flux.2-klein-4b (~0.005, 10 Refs).
  * Präzise Alternative für komplexe Edit-Anweisungen: flux.1-kontext-pro.
+ *
+ * Hinweis: xAI hat den alten Slug `x-ai/grok-imagine-image-quality` am 2.11.2026
+ * retired; Pollinations hat ihn am 23.11.2026 entfernt (PR #20522). Der Nachfolger
+ * ist `x-ai/grok-imagine-image-2.0`.
  */
-export const POLLINATIONS_DEFAULT_EDIT_MODEL = "x-ai/grok-imagine-image-quality";
+export const POLLINATIONS_DEFAULT_EDIT_MODEL = "x-ai/grok-imagine-image-2.0";
 
 export const POLLINATIONS_ANON_COOLDOWN_MS = 15_000;
 
@@ -77,16 +82,17 @@ export const POLLINATIONS_KNOWN_MODELS: ModelInfo[] = [
     cost: "~0.03 pollen",
   },
   {
-    id: "x-ai/grok-imagine-image-quality",
+    id: "x-ai/grok-imagine-image-2.0",
     description:
-      "Grok Imagine (quality) — Default für image_edit: wenige Content-Filter " +
-      "(kein Flagging bei Fashion-Editorial), quality-Parameter wird unterstützt. " +
-      "Katalog sagt 1 Referenz, verarbeitet aber 2. Alias: aurora.",
+      "Grok Imagine Image 2.0 — Default für image_edit und Nachfolger des entfernten " +
+      "Grok-Imagine-Quality: wenige Content-Filter (kein Flagging bei Fashion-Editorial), " +
+      "quality-Parameter wird unterstützt, bis zu 3 Referenzen, 1K/2K. " +
+      "paid_only: API-Key nötig. Alias: grok-imagine-image-2.0.",
     style: "photorealistic, cinematic, image-editing",
     speed: "medium",
     access: "pro",
     source: "pollinations",
-    cost: "~0.053 pollen",
+    cost: "~0.06 pollen",
   },
   {
     id: "black-forest-labs/flux.2-klein-4b",
@@ -119,7 +125,7 @@ export const POLLINATIONS_KNOWN_MODELS: ModelInfo[] = [
     description:
       "Seedream 5.0 Lite — Hochauflösend ab 1920x1920, bis 14 Referenzen. " +
       "ACHTUNG: sehr strenge Content-Filters, für ungefilterte Fashion-Edits " +
-      "grok-imagine-image-quality nehmen. Alias: seedream5.",
+      "grok-imagine-image-2.0 nehmen. Alias: seedream5.",
     style: "photorealistic, high-res",
     speed: "slow",
     access: "pro",
@@ -149,7 +155,6 @@ const POLLINATIONS_KNOWN_ALIASES: Record<string, string> = {
   flux: "black-forest-labs/flux.1-schnell",
   kontext: "black-forest-labs/flux.1-kontext-pro",
   seedream5: "bytedance/seedream-5.0-lite",
-  aurora: "x-ai/grok-imagine-image-quality",
   "nanobanana-pro": "google/gemini-3-pro-image",
 };
 
@@ -179,14 +184,13 @@ export interface PollinationsGenerateOptions {
  * Modelle mit dokumentiertem quality-Support (APIDOCS).
  * quality wird nur für diese Modelle im POST-Body gesendet, sonst still ignoriert.
  * Unterstützt: gptimage, gptimage-large, gpt-image-2*, grok-imagine-image-2.0
- * Hinweis: quality: medium lohnt sich bei grok-imagine-image-quality (Default-Edit)
+ * Hinweis: quality: medium lohnt sich bei grok-imagine-image-2.0 (Default-Edit)
  * und gpt-image-2 — beides kuratiert und beide ohne strenge Content-Filter.
  */
 const QUALITY_SUPPORTED_HINTS = [
   "gpt-image",
   "gptimage",
   "grok-imagine-image-2.0",
-  "grok-imagine-image-quality",
 ];
 
 export function isQualitySupportedModel(modelId: string): boolean {
@@ -693,7 +697,6 @@ export interface PollinationsEditReferenceCheck {
  */
 const REFERENCE_EXPERIENCE: Record<string, string> = {
   "black-forest-labs/flux.1-kontext-pro": "single (1) — verwirft weitere Referenzen still",
-  "x-ai/grok-imagine-image-quality": "2 (Katalog sagt 1, verarbeitet aber 2)",
 };
 
 /**
@@ -835,10 +838,9 @@ export function listPollinationsCatalogExtras(
  * Prüft Modell + Referenzanzahl gegen den Live-Katalog (/image/models).
  *
  * Bewusst NICHT blockierend, wenn imageCount > max_reference_images: der Katalog
- * ist nur ein Hinweis. Empirisch verarbeitet x-ai/grok-imagine-image-quality
- * 2 Referenzen, obwohl der Katalog max_reference_images: 1 meldet, während
- * flux.1-kontext-pro Bild 2 tatsächlich still verwirft. Harte Grenzen würden also
- * funktionierende Modelle blockieren und Modelle mit stillem Verwerfen zulassen —
+ * ist nur ein Hinweis. Empirisch verwirft flux.1-kontext-pro Bild 2 still, obwohl
+ * der Katalog 1 Referenz meldet. Eine harte Grenze würde also entweder
+ * funktionierende Modelle blockieren oder das stille Verwerfen unentdeckt lassen —
  * beides vermeiden wir zugunsten einer sichtbaren Note im Ergebnis.
  */
 export async function inspectPollinationsEditReferences(

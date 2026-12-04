@@ -18,11 +18,11 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
    - backend="hf" (default): needs HF token, BEST QUALITY, LoRA support
      Recommended for: complex prompts, production use, fashion-editorial, detailed scenes
    - backend="pollinations": needs pollinationsApiKey in config (required since Sep 2026)
-      Curated default picks: flux.1-schnell (cheapest T2I, free), grok-imagine-image-quality
+      Curated default picks: flux.1-schnell (cheapest T2I), grok-imagine-image-2.0
       (best permissive quality, quality: medium), openai/gpt-image-2 (most capable, 16 refs).
       Use list_models source='pollinations' for the full live catalog, costs, and aliases.
-      Note: kontext/seedream5 have STRICT filters — fashion-editorial often flagged. grok-imagine-image-quality does NOT filter fashion-editorial (safe=off).
-      For permissive fashion-editorial takes, prefer grok-imagine-image-quality over kontext/seedream5.
+      Note: kontext/seedream5 have STRICT filters — fashion-editorial often flagged. grok-imagine-image-2.0 does NOT filter fashion-editorial (safe=off).
+      For permissive fashion-editorial takes, prefer grok-imagine-image-2.0 over kontext/seedream5.
 • User provides a reference image + change instruction            → image_edit (reference = KEEP, prompt = CHANGE)
    - 'image': the FIRST reference, a plain STRING — never an array. Prefer the ABSOLUTE
      file_path from an earlier generate_image/image_edit result —
@@ -42,12 +42,12 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
       limit only warns (catalog is advisory) — but flux.1-kontext-pro really drops image 2.
       → list_models source="pollinations" lists per model image_edit / max_reference_images /
       multi_image straight from the live catalog; use it instead of guessing.
-       Blank model = x-ai/grok-imagine-image-quality (non-restrictive — few filters,
-       healthy, alias aurora, declares 1 but processes 2). Cheaper for many refs: flux.2-klein-4b.
+       Blank model = x-ai/grok-imagine-image-2.0 (non-restrictive — few filters,
+       healthy, up to 3 refs, paid). Cheaper for many refs: flux.2-klein-4b.
       BEST for a single reference: flux.1-kontext-pro (alias kontext, free) — editing-native,
       hält Pose/Komposition/Identität zuverlässig und folgt komplexen Edit-Anweisungen präzise;
       dafür sind die Content-Filter streng (intimate Fashion-Editorial wird geflaggt und
-      kostet trotzdem Credits) — für solche Edits grok-imagine-image-quality nehmen.
+      kostet trotzdem Credits) — für solche Edits grok-imagine-image-2.0 nehmen.
       seedream5 ebenfalls STRICT (nur als expliziter Fallback).
 • User wants the file named / labeled                           → generate_image/image_edit 'name' param (slug, auto-sanitized)
 • User asks which images exist / result / input for image_edit  → list_image_directory (paginated; limit=1 + newest = latest; 'directories' for folders outside the output dir)
@@ -65,9 +65,9 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
 - Use negative_prompt to exclude unwanted elements: "blurry, low quality, text, watermark, distorted"
 - HF backend: FLUX.1-dev (good quality, free), FLUX.1-schnell (fastest free), FLUX.2-dev (best, license needed), SDXL (stable).
 - FIRST CHOICE for complex prompts: use backend="hf" with FLUX.1-dev — best quality.
-- COST vs CAPABILITY (Pollinations bills FLAT per image — size never saves money): cheap models fail complex scenes, and a failed cheap call + retry costs MORE than one capable call. flux.1-schnell = simple/fast drafts only; multi-figure choreography, fine hands, dense fashion-editorial need FLUX.1-dev (hf), grok-imagine-image-quality or gpt-image-2. Every result reports 'estimated_cost' — budget sets before rendering.
-- Pollinations supports high-quality models too: x-ai/grok-imagine-image-quality with quality: medium, google/gemini-3-pro-image (4K).
-  For permissive fashion-editorial without strict content filters, prefer grok-imagine-image-quality.
+- COST vs CAPABILITY (Pollinations bills FLAT per image — size never saves money): cheap models fail complex scenes, and a failed cheap call + retry costs MORE than one capable call. flux.1-schnell = simple/fast drafts only; multi-figure choreography, fine hands, dense fashion-editorial need FLUX.1-dev (hf), grok-imagine-image-2.0 or gpt-image-2. Every result reports 'estimated_cost' — budget sets before rendering.
+- Pollinations supports high-quality models too: x-ai/grok-imagine-image-2.0 with quality: medium, google/gemini-3-pro-image (4K).
+  For permissive fashion-editorial without strict content filters, prefer grok-imagine-image-2.0.
 - image_edit works on both backends: hf (FLUX.2-dev etc.) and pollinations — for one reference
   recommend kontext (precise, keeps pose/composition), for 2+ references a multi-image model.
 - First call to an inactive model may take 20-60s on HF free tier — this is normal.
@@ -80,11 +80,11 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
 - ALIASES: only "flux" (= flux.1-schnell), "kontext" (= flux.1-kontext-pro),
   "seedream5" (= seedream-5.0-lite). Use FULL IDs for all other models.
 - Use list_models source='pollinations' for full model list with costs. The curated 7 are
-  flux.1-schnell, flux.1-kontext-pro, grok-imagine-image-quality, flux.2-klein-4b,
+  flux.1-schnell, flux.1-kontext-pro, grok-imagine-image-2.0, flux.2-klein-4b,
   gpt-image-2, seedream-5.0-lite, gemini-3-pro-image; everything else comes via catalog_extras.
 - seed: model-specific (flux.1-schnell, flux.2-klein-4b). POST ignores seed.
-- quality: only for gptimage/grok-imagine-image-2.0 family. Use quality: medium for grok-imagine-image-quality or gpt-image-2.
-- Content filter: kontext/seedream5 have STRICT filters — fashion-editorial often flagged. grok-imagine-image-quality does NOT.
+- quality: only for gptimage/grok-imagine-image-2.0 family. Use quality: medium for grok-imagine-image-2.0 or gpt-image-2.
+- Content filter: kontext/seedream5 have STRICT filters — fashion-editorial often flagged. grok-imagine-image-2.0 does NOT.
 
 == IMAGE SYSTEM PROMPT / STIMMUNG ==
 - Neigungsprompts (Profile) und Bibliotheks-Records wirken INDIREKT und per scope: scope "image" (Default) gilt NUR für Standbilder —

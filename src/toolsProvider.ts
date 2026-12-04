@@ -785,11 +785,11 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
 
         COST vs CAPABILITY (plan before rendering — every call bills):
         • Pollinations image prices are FLAT per image (flux ~0.002, klein ~0.005,
-          kontext ~0.03, seedream ~0.035, grok ~0.053 pollen; gpt-image-2/gemini
+          kontext ~0.03, seedream ~0.035, grok-2.0 ~0.06 pollen; gpt-image-2/gemini
           token-based). Smaller sizes do NOT save money. Live costs: list_models.
         • Cheap models fail complex scenes: flux.1-schnell is for simple/fast drafts,
           NOT for multi-figure choreography, fine hands, or dense fashion-editorial —
-          those need FLUX.1-dev (hf), grok-imagine-image-quality or gpt-image-2.
+          those need FLUX.1-dev (hf), grok-imagine-image-2.0 or gpt-image-2.
           A failed cheap call + a retry costs MORE than one capable call.
         • The result carries 'estimated_cost' — use it to budget sets before rendering.
 
@@ -1060,9 +1060,10 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           source='image-edit' (FLUX.2-dev is the default). lora_id/negative_prompt/
           provider are HF-only (ignored or rejected on pollinations).
         • backend='pollinations': needs pollinationsApiKey. Blank model_id =
-          "x-ai/grok-imagine-image-quality" (few filters, also the safe pick for intimate
-          fashion-editorial). For a single reference "black-forest-labs/flux.1-kontext-pro"
-          (alias kontext, free) is more precise, but its content filter is strict — it flags
+          "x-ai/grok-imagine-image-2.0" (successor of the removed Grok Imagine Quality:
+          few filters, the safe pick for intimate fashion-editorial, up to 3 references,
+          paid). For a single reference "black-forest-labs/flux.1-kontext-pro"
+          (alias kontext) is more precise, but its content filter is strict — it flags
           intimate editorial edits and still charges credits. Browse with
           list_models source='pollinations'.
 
@@ -1070,8 +1071,8 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         Verified to combine several references: klein (10), gpt-image-2 (16),
         seedream5 (14), nanobanana-pro (14) — or their full IDs. flux.1-kontext-pro
         really drops image 2.
-        A mismatch only produces a warning in notes, never a hard error, because the
-        catalog limit is advisory (grok-imagine-image-quality declares 1 yet processes 2).
+        A mismatch only produces a warning in notes, never a hard error — the catalog
+        limit is advisory.
 
         An active Neigungsprompt guides how the change is worded, same as generate_image.
 
@@ -1106,9 +1107,9 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         model_id: z.string().default("").describe(
           "Model override. backend='hf': editing-native HF ID, blank = defaultEditModel " +
           "('black-forest-labs/FLUX.2-dev'); see list_models source='image-edit'. " +
-          "backend='pollinations': full ID or alias, blank = 'x-ai/grok-imagine-image-quality' " +
-          "(few filters, default). 'black-forest-labs/flux.1-kontext-pro' (alias kontext, free) " +
-          "is the precise choice for a single reference (it drops further references). " +
+          "backend='pollinations': full ID or alias, blank = 'x-ai/grok-imagine-image-2.0' " +
+          "(few filters, up to 3 references, default). 'black-forest-labs/flux.1-kontext-pro' " +
+          "(alias kontext) is the precise choice for a single reference (it drops further references). " +
           "For 2+ references use a multi-image model: klein (10), gpt-image-2 (16), " +
           "seedream5 (14), nanobanana-pro (14)."
         ),

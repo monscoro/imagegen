@@ -93,20 +93,20 @@ image_edit(image, images?, prompt, backend?, model_id?, provider?, negative_prom
 
 Reference image(s) = **KEEP**, prompt = **CHANGE** (mirrors the Neigungsprompt gates). `image` is the **first** reference and is always a plain string. Absolute local paths are preferred (the `file_path` returned by an earlier result); bare filenames, relative paths and public URLs also work. Leave `images` unset for a single-image edit. If the result has to **merge two or more images** rather than change one, use [`compose_images`](#compose_images--combine-two-or-more-images-pollinations) — it shares this implementation and requires at least 2 references.
 
-**Multi-image editing is supported by the `pollinations` backend:** put the first reference in `image` and up to 15 more in `images` — all are uploaded together in one `POST /v1/images/edits` request, order preserved, so the prompt can address them by position. (An earlier version accepted an array in `image`; models that stringified that array into a single string caused "Reference image not found" errors, so `image` is string-only and a stringified array is still auto-recovered for compatibility.) The tool reads `max_reference_images` from the live model catalog and puts a note in the result when the count exceeds it — it does **not** block, because the catalog is only advisory (`x-ai/grok-imagine-image-quality` declares 1 but processes 2, `flux.1-kontext-pro` declares 1 and silently drops the second image). Models verified to combine several references: `black-forest-labs/flux.2-klein-4b` (10), `openai/gpt-image-2` (16), `bytedance/seedream-5.0-lite` (14), `google/gemini-3-pro-image` (14). HF remains single-reference only.
+**Multi-image editing is supported by the `pollinations` backend:** put the first reference in `image` and up to 15 more in `images` — all are uploaded together in one `POST /v1/images/edits` request, order preserved, so the prompt can address them by position. (An earlier version accepted an array in `image`; models that stringified that array into a single string caused "Reference image not found" errors, so `image` is string-only and a stringified array is still auto-recovered for compatibility.) The tool reads `max_reference_images` from the live model catalog and puts a note in the result when the count exceeds it — it does **not** block, because the catalog is only advisory (`flux.1-kontext-pro` declares 1 and silently drops the second image). Models verified to combine several references: `black-forest-labs/flux.2-klein-4b` (10), `openai/gpt-image-2` (16), `bytedance/seedream-5.0-lite` (14), `google/gemini-3-pro-image` (14). HF remains single-reference only.
 
 | Parameter | Default | Description |
 |---|---|---|
 | `image` | _(required)_ | The first reference image as a string. An array here is rejected/auto-recovered — use `images` instead. |
 | `images` | unset | Optional further references (1–15, ordered) for 2+ image edits; requires `backend="pollinations"`. |
 | `backend` | `"hf"` | `"hf"` (needs HF token, exactly one image) or `"pollinations"` (needs pollinationsApiKey, single or multi-reference). |
-| `model_id` | _(backend default)_ | hf: `defaultEditModel` (`FLUX.2-dev`). pollinations: blank = `x-ai/grok-imagine-image-quality` (few filters, declares 1 reference but does process 2); for 2+ references pick a model with a higher `max_reference_images`, e.g. `flux.2-klein-4b` or `seedream5`. |
+| `model_id` | _(backend default)_ | hf: `defaultEditModel` (`FLUX.2-dev`). pollinations: blank = `x-ai/grok-imagine-image-2.0` (few filters, up to 3 references, paid); for more references pick a model with a higher `max_reference_images`, e.g. `flux.2-klein-4b` or `seedream5`. |
 | `provider` / `negative_prompt` / `lora_id` | | HF only — ignored or rejected with pollinations. |
 | `quality` | unset | pollinations only; documented for gpt-image/grok-imagine-image-2.0. |
 | `width` / `height` | `0` (= default) | pollinations only (0–2048), sent as POST `size=WIDTHxHEIGHT`. Both required — a single dimension is ignored with a note. |
 | `name` | `""` | Optional filename slug for the result — same sanitize/append rules as `generate_image`. |
 
-**hf:** only editing-native models work — base T2I models (FLUX.1-dev, SDXL, Qwen-Image) have no image-to-image provider mapping and fail; the error message says exactly that. `lora_id` is passed through to fal-ai (I2I effectiveness under verification). **pollinations:** default is deliberately non-restrictive (`grok-imagine-image-quality`) — kontext/seedream strict filters flag fashion-editorial and burn credits on failed edits. For a single reference that still needs precise KEEP/CHANGE work, `flux.1-kontext-pro` is the recommended pick (free, editing-native, holds pose/composition/identity and follows complex instructions); only intimate fashion-editorial edits need the permissive default. Returns `file_path`, `output_dir`, `backend`, the full `quota` block, and a clear warning when the plugin's daily limit is hit.
+**hf:** only editing-native models work — base T2I models (FLUX.1-dev, SDXL, Qwen-Image) have no image-to-image provider mapping and fail; the error message says exactly that. `lora_id` is passed through to fal-ai (I2I effectiveness under verification). **pollinations:** default is deliberately non-restrictive (`grok-imagine-image-2.0`) — kontext/seedream strict filters flag fashion-editorial and burn credits on failed edits. For a single reference that still needs precise KEEP/CHANGE work, `flux.1-kontext-pro` is the recommended pick (free, editing-native, holds pose/composition/identity and follows complex instructions); only intimate fashion-editorial edits need the permissive default. Returns `file_path`, `output_dir`, `backend`, the full `quota` block, and a clear warning when the plugin's daily limit is hit.
 
 ### `compose_images` — Combine two or more images (pollinations)
 
@@ -279,7 +279,7 @@ Seven curated picks, each with its own role — cheapest per role rather than "e
 |---|---|---|---|---|
 | `flux.1-schnell` | `flux` | free | 0.002 | T2I default, most used of all models |
 | `flux.1-kontext-pro` | `kontext` | free | 0.03 | most precise `image_edit`, 1 ref, **strict filter** |
-| `grok-imagine-image-quality` | `aurora` | paid | 0.053 | edit default, few filters, `quality` param |
+| `grok-imagine-image-2.0` | — | paid | 0.06 | edit default, few filters, 3 refs, `quality` param |
 | `flux.2-klein-4b` | — | free | 0.005 | cheapest multi-reference, 10 refs |
 | `gpt-image-2` | — | free | token-based | most capable, 16 refs, best prompt adherence |
 | `seedream-5.0-lite` | `seedream5` | paid | 0.035 | high-res from 1920², 14 refs, **strict filter** |
@@ -304,7 +304,7 @@ Two limits the catalog number doesn't show, so they are carried in a `note` fiel
 
 **Generate:** describe → `generate_image` → file path. Use `backend="pollinations"` for quick iterations or permissive takes (requires API key).
 
-**Edit (KEEP/CHANGE):** reference (prior result's absolute `file_path`, bare filename, or URL) + change instruction → `image_edit`. Example: *"same pose, latex dress instead of silk, keep everything else monochrome."* Backend `hf` (FLUX.2-dev etc.) or `pollinations` (default `grok-imagine-image-quality` — non-restrictive; via `/v1/images/edits`).
+**Edit (KEEP/CHANGE):** reference (prior result's absolute `file_path`, bare filename, or URL) + change instruction → `image_edit`. Example: *"same pose, latex dress instead of silk, keep everything else monochrome."* Backend `hf` (FLUX.2-dev etc.) or `pollinations` (default `grok-imagine-image-2.0` — non-restrictive; via `/v1/images/edits`).
 
 **Multi-reference edit:** `image_edit({backend:"pollinations", model_id:"black-forest-labs/flux.2-klein-4b", image:"/abs/subject.jpg", images:["/abs/style.png"], prompt:"Use image 1 as the subject and image 2 only as the visual style."})` sends both ordered references in one request. Result: `input_image` is the array, plus `input_image_count`, `input_sources` and `max_reference_images`; a too-high count relative to the catalog limit shows up as a note.
 
