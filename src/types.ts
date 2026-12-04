@@ -43,6 +43,18 @@ export interface ModelInfo {
   hf_providers?: string[];
   /** Von Hugging Face gemessene Anfrage-Latenz des schnellsten live-Providers in ms. */
   hf_latency_ms?: number;
+  /**
+   * Welches Backend die Zeile bedient. Nur bei source='video' gesetzt: die
+   * Video-Liste mischt Pollinations- und HF-Modelle, und ohne dieses Feld
+   * kann das LLM ein HF-Modell mit dem Default-Backend 'pollinations'
+   * aufrufen — der Call laeuft dann ins Leere.
+   */
+  backend?: "pollinations" | "hf";
+  /**
+   * Video-Task des Modells. generate_video ist image-to-video (Startframe
+   * Pflicht) — ein text-to-video-Modell taugt dort nicht.
+   */
+  video_task?: "text-to-video" | "image-to-video";
 }
 
 export interface ModelListResult {

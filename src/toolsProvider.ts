@@ -181,6 +181,10 @@ function buildPollinationsVideoRows(
       speed: "medium",
       access: cap.paid_only ? "pro" : "free",
       source: "video",
+      // Die Video-Liste mischt Pollinations- und HF-Modelle: ohne diese
+      // Felder ruft das LLM ein HF-Modil mit dem Default-Backend auf.
+      backend: "pollinations",
+      video_task: "image-to-video",
       ...(cost ? { cost } : {}),
     });
   }
@@ -1314,7 +1318,10 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           grain, megapixels) — those belong to the start-frame prompt, not motion.
         • 'tier' picks the model when model_id is blank (Pollinations only): draft (cheapest
           exploration), standard (sweet spot with audio), final (most tolerant filters).
-          Explicit model_id wins.
+          Explicit model_id wins. Model ids come from list_models source='video' — that
+          list mixes both backends, so pass the row's backend: a model whose row says
+          backend='hf' needs backend='hf', one with backend='pollinations' runs on the
+          default backend.
         • 'duration' is validated against the model's limits and fails fast (veo 4/6/8, wan 2–15 …).
         • 'resolution': tier string per model ("480p"/"720p"/"1080p") — blank = cheapest
           resolution the model supports (draft 480p, final 720p), so exploration stays cheap.
@@ -1774,6 +1781,10 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         - "video": video models for generate_video — Pollinations live rows FIRST
           (full features: durations, resolutions, caps and pollen/s per row), then HF live
           rows (text-to-video + image-to-video tags, provider-enriched — for backend='hf').
+          Every row names its 'backend' ('pollinations' | 'hf') and its 'video_task'
+          ('image-to-video' | 'text-to-video') — generate_video is image-to-video (start
+          frame required), so use a row with video_task='image-to-video' and pass the
+          matching backend.
           Pollinations 'cost' shows the complete resolution rate ladder when prices differ
           (e.g. 480p/720p/1080p pollen/s); "provider-billed" means the catalog has no fixed
           pollen/s for that model. No curated list — both sides are live and therefore current.

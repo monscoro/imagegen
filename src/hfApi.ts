@@ -447,25 +447,40 @@ function toModelInfo(
   const entry = getHfCatalogEntry(m.id);
   const live = getHfLiveProviders(m.id);
   const latency = getHfBestLiveLatency(m.id);
+  const isVideo = source === "video";
   return {
     id: m.id,
     // Video-Rows: Provider in den Text — dort steht sonst nur Boilerplate,
     // und die Zeile ist die einzige Stelle mit Live-Signal.
     description:
-      source === "video" && live.length > 0 ? `${description} — live: ${live.join(", ")}` : description,
+      isVideo && live.length > 0 ? `${description} — live: ${live.join(", ")}` : description,
     style: "varies",
     speed: hfSpeedFromLatency(latency) ?? "medium",
-    access: "free",
+    // Bild-Modelle laufen ueber kostenlose Provider, Video-Modelle werden
+    // vom Provider abgerechnet — "free" waere hier eine falsche Zusage.
+    access: isVideo ? "pro" : "free",
     source,
     // image_edit gilt nur fuer Bild-Tasks: auf einer Video-Liste waere ein
     // false ("bekannt nicht editierbar") fuer ein Feld, das dort nichts soll.
-    image_edit: entry ? (source === "video" ? undefined : entry.task === "image-to-image") : undefined,
+    image_edit: entry ? (isVideo ? undefined : entry.task === "image-to-image") : undefined,
     // Bei source='provider' belegt die Query selbst die Verfuegbarkeit. Der
     // Katalog kennt das Modell dann vielleicht nicht (ausserhalb der Top-1000
     // nach Likes) — statt das Feld zu leeren, wird der abgefragte Provider
     // genannt. Ein erfundener Status waere es nicht, der Name ist die Quelle.
     hf_providers: live.length > 0 ? live : assumedProvider ? [assumedProvider] : undefined,
     hf_latency_ms: latency > 0 ? latency : undefined,
+    ...(isVideo
+      ? {
+          backend: "hf" as const,
+          // generate_video ist image-to-video (Startframe Pflicht). Der
+          // Katalog kennt den Task — ohne dieses Feld waehlt das LLM einen
+          // text-to-video-Kandidaten und der Call scheitert am Startframe.
+          video_task:
+            entry?.task === "text-to-video" || entry?.task === "image-to-video"
+              ? entry.task
+              : undefined,
+        }
+      : {}),
   };
 }
 
