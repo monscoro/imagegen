@@ -73,7 +73,7 @@ generate_image(prompt, model_id?, backend?, negative_prompt?, lora_id?, lora_sca
 | Parameter | Default | Description |
 |---|---|---|
 | `prompt` | _(required)_ | Specific description — subject, style, lighting, mood, quality terms. |
-| `model_id` | _(config default)_ | HF ID (backend `hf`) or Pollinations model (backend `pollinations`, blank = `flux.1-schnell`). |
+| `model_id` | _(config default)_ | HF ID (backend `hf`) or Pollinations model (backend `pollinations`, blank = `black-forest-labs/flux.1-schnell`, alias `flux`). |
 | `backend` | `"hf"` | `"hf"` or `"pollinations"`. |
 | `negative_prompt` | `""` | Exclusions. HF only — ignored on Pollinations. |
 | `lora_id` | `""` | HF LoRA adapter ID. HF + FLUX only. |
@@ -100,7 +100,7 @@ Reference image(s) = **KEEP**, prompt = **CHANGE** (mirrors the Neigungsprompt g
 | `image` | _(required)_ | The first reference image as a string. An array here is rejected/auto-recovered — use `images` instead. |
 | `images` | unset | Optional further references (1–15, ordered) for 2+ image edits; requires `backend="pollinations"`. |
 | `backend` | `"hf"` | `"hf"` (needs HF token, exactly one image) or `"pollinations"` (needs pollinationsApiKey, single or multi-reference). |
-| `model_id` | _(backend default)_ | hf: `defaultEditModel` (`FLUX.2-dev`). pollinations: blank = `x-ai/grok-imagine-image-2.0` (few filters, up to 3 references, paid); for more references pick a model with a higher `max_reference_images`, e.g. `flux.2-klein-4b` or `seedream5`. |
+| `model_id` | _(backend default)_ | hf: `defaultEditModel` (`FLUX.2-dev`). pollinations: blank = `x-ai/grok-imagine-image-2.0` (few filters, up to 3 references, paid); for more references pick a model with a higher `max_reference_images`, e.g. `black-forest-labs/flux.2-klein-4b` (alias `klein`) or `seedream5`. |
 | `provider` / `negative_prompt` / `lora_id` | | HF only — ignored or rejected with pollinations. |
 | `quality` | unset | pollinations only; documented for gpt-image/grok-imagine-image-2.0. |
 | `width` / `height` | `0` (= default) | pollinations only (0–2048), sent as POST `size=WIDTHxHEIGHT`. Both required — a single dimension is ignored with a note. |
@@ -123,7 +123,7 @@ Use it when the result has to **merge** sources — "image 1 is the subject, ima
 | `images` | _(required, 2–15)_ | Ordered reference images. 15 max. Absolute `file_path` from an earlier result preferred; bare filenames, relative paths and public URLs also work. |
 | `prompt` | _(required)_ | How the images combine. Address them by position — the order here is the order the prompt refers to. |
 | `model_id` | _(blank)_ | Override — always wins. Blank + `auto_model` on = automatic pick by count (see below). Blank + `auto_model` off = configured Pollinations edit default. Never `flux.1-kontext-pro` for 2+ — it drops image 2 silently. |
-| `auto_model` | `true` | Automatic model selection by reference count (only when `model_id` is blank): 2 → configured default (non-restrictive), 3–10 → `flux.2-klein-4b` (cheapest verified multi-image), 11–16 → `gpt-image-2` (highest count). The pick is reported in the result `notes`. |
+| `auto_model` | `true` | Automatic model selection by reference count (only when `model_id` is blank): 2 → configured default (non-restrictive), 3–10 → `black-forest-labs/flux.2-klein-4b` (cheapest verified multi-image), 11–16 → `openai/gpt-image-2` (highest count). The pick is reported in the result `notes`. |
 | `quality` | unset | Documented for gpt-image/grok-imagine-image-2.0; ignored elsewhere with a note. |
 | `width` / `height` | `0` (= default) | Output size in pixels, sent as POST `size=WIDTHxHEIGHT`. Both required — a single dimension is ignored with a note. E.g. portrait `768`/`1152` for fashion editorial. |
 | `name` | `""` | Optional filename slug, same rules as `generate_image`. |
@@ -150,7 +150,7 @@ list_models(source?, provider?, limit?, include_loras?, include_catalog?, filter
 | `image-edit` | `image_edit` + `hf` | Every HF model with `pipeline_tag=image-to-image` that a provider currently serves (~110), curated first. |
 | `provider` | `generate_image` + `hf` | Needs `provider` (fal-ai, replicate, wavespeed, …). Never `pollinations` — use `source="pollinations"`. |
 | `trending` / `downloads` | `generate_image` + `hf` | Live HF catalog, ranked by `trendingScore` or `downloads`. |
-| `pollinations` | `generate_image`/`image_edit` + `pollinations` | 7 curated models plus `catalog_extras` with the full live catalog (77 entries). Requires API key. Aliases: `flux`, `kontext`, `seedream5`. |
+| `pollinations` | `generate_image`/`image_edit` + `pollinations` | 7 curated models plus `catalog_extras` with the non-curated live image models (the count moves with the catalog - see `catalog_cache.models_priced`; every row carries its `cost` and aliases). Requires API key. Aliases: `flux`, `kontext`, `seedream5`, `klein`, `gpt-image-2`, `grok-imagine-image-2.0`, `nanobanana-pro`. |
 | `video` | `generate_video` + `pollinations` (HF rows: future backend) | Pollinations live rows first (durations, resolutions, caps, full pollen/s rate ladder per row), then HF live rows (`text-to-video` + `image-to-video` tags, provider-enriched). Prices that vary by resolution show the whole ladder (e.g. `480p 0.00992, 720p 0.021, 1080p 0.0486`); `provider-billed` means no fixed pollen/s. No curated list — both sides live, never stale. |
 
 `include_catalog` and `filter` apply to `source="pollinations"` (`catalog_extras`); `filter` has no effect on any other source. `limit` applies to every source except `curated`.
@@ -281,17 +281,17 @@ Seven curated picks, each with its own role — cheapest per role rather than "e
 
 | Model | Alias | Access | ~Cost/image | Role |
 |---|---|---|---|---|
-| `flux.1-schnell` | `flux` | free | 0.002 | T2I default, most used of all models |
-| `flux.1-kontext-pro` | `kontext` | free | 0.03 | most precise `image_edit`, 1 ref, **strict filter** |
-| `grok-imagine-image-2.0` | — | paid | 0.06 | edit default, few filters, 3 refs, `quality` param |
-| `flux.2-klein-4b` | — | free | 0.005 | cheapest multi-reference, 10 refs |
-| `gpt-image-2` | — | free | token-based | most capable, 16 refs, best prompt adherence |
-| `seedream-5.0-lite` | `seedream5` | paid | 0.035 | high-res from 1920², 14 refs, **strict filter** |
-| `gemini-3-pro-image` | `nanobanana-pro` | paid | token-based | up to 4K, 14 refs, fine detail |
+| `black-forest-labs/flux.1-schnell` | `flux` | free | 0.002 | T2I default, most used of all models |
+| `black-forest-labs/flux.1-kontext-pro` | `kontext` | free | 0.03 | most precise `image_edit`, 1 ref, **strict filter** |
+| `x-ai/grok-imagine-image-2.0` | — | paid | 0.06 | edit default, few filters, 3 refs, `quality` param |
+| `black-forest-labs/flux.2-klein-4b` | `klein`, `flux-klein` | free | 0.005 | cheapest multi-reference, 10 refs |
+| `openai/gpt-image-2` | `gpt-image-2` | paid | token-based | most capable, 16 refs, best prompt adherence |
+| `bytedance/seedream-5.0-lite` | `seedream5` | paid | 0.035 | high-res from 1920², 14 refs, **strict filter** |
+| `google/gemini-3-pro-image` | `nanobanana-pro` | paid | token-based | up to 4K, 14 refs, fine detail |
 
-Everything else (e.g. `flux.2-pro`, `ideogram-v4-turbo` for text-in-image, `qwen-image-3`, `wan-2.7-image`, `z-image-turbo`) is **not** curated, but still reachable: `list_models source="pollinations"` returns the full live catalog under `catalog_extras` with `max_reference_images` and cost. The curated list stays short because the live one doesn't need manual upkeep.
+Everything else (e.g. `black-forest-labs/flux.2-pro`, `ideogram-v4-turbo` for text-in-image, `qwen-image-3`, `alibaba/wan-2.7-image`, `z-image-turbo`) is **not** curated, but still reachable: `list_models source="pollinations"` returns the full live catalog under `catalog_extras` with `max_reference_images` and cost. The curated list stays short because the live one doesn't need manual upkeep.
 
-**The FLUX.2 family is multi-image throughout** — all four variants edit several references at once, so the family covers a lot of ground even though only `klein` is curated:
+**The FLUX.2 family is multi-image throughout** — all four variants edit several references at once, so the family covers a lot of ground even though only `klein` is curated (full IDs `black-forest-labs/flux.2-*`, short alias `flux-2-*`):
 
 | Model | Refs | ~Cost/image | Role |
 |---|---|---|---|
@@ -306,6 +306,8 @@ Two limits the catalog number doesn't show, so they are carried in a `note` fiel
 
 ## Workflows
 
+**Pick first, then render.** `list_models` shows the current models per backend with their live costs - `source="pollinations"` for images (curated + `catalog_extras` with `cost` and `max_reference_images` per row), `source="video"` for video (full pollen/s rate ladder per row). Choose by current price and capability there; the concrete model names below are examples, not a fixed canon.
+
 **Generate:** describe → `generate_image` → file path. Use `backend="pollinations"` for quick iterations or permissive takes (requires API key).
 
 **Edit (KEEP/CHANGE):** reference (prior result's absolute `file_path`, bare filename, or URL) + change instruction → `image_edit`. Example: *"same pose, latex dress instead of silk, keep everything else monochrome."* Backend `hf` (FLUX.2-dev etc.) or `pollinations` (default `grok-imagine-image-2.0` — non-restrictive; via `/v1/images/edits`).
@@ -316,10 +318,10 @@ Two limits the catalog number doesn't show, so they are carried in a `note` fiel
 
 **Community-alpha fallback (Pollinations):** if a `community/*` model fails, retry with `klein` or `flux`.
 
-**Animate:** still (`file_path` aus `generate_image`/`compose_images`) + motion → `generate_video`. Exploration: `cuts` mit 3–4 Motion-Ideen in `tier:"draft"` (die billigste Auflösung des Modells, 480p — Cent-Bereich pro Clip, Preise: `GET /video/models`), sichten, dann Final mit `tier:"final"` (dort 720p — das final-Modell `grok-imagine-video` kann keine andere Auflösung).
+**Animate:** still (`file_path` aus `generate_image`/`compose_images`) + motion → `generate_video`. Exploration: `cuts` mit 3–4 Motion-Ideen in `tier:"draft"` (die billigste Auflösung des Modells, 480p — Cent-Bereich pro Clip, Preise: `list_models source="video"`), sichten, dann Final mit `tier:"final"` (dort 720p — das final-Modell `grok-imagine-video` kann keine andere Auflösung).
 
 **Full chain (still → composite → cuts → final):**
-1. `generate_image({prompt:"editorial portrait, golden hour", backend:"pollinations", model_id:"flux.1-schnell", width:768, height:1152})` → `…/pl-…png`
+1. `generate_image({prompt:"editorial portrait, golden hour", backend:"pollinations", model_id:"black-forest-labs/flux.1-schnell", width:768, height:1152})` → `…/pl-…png`
 2. `compose_images({images:["<still>", "<style.png>"], prompt:"use image 1 as the subject, image 2 only as the visual style"})` → composite
 3. `generate_video({image:"<composite>", cuts:["slow dolly-in, fabric sways","static camera, hair moves in wind","orbit right, gaze follows lens"], tier:"draft", resolution:"480p"})` → 4 × ~0.05 Pollen (5s) bzw. ~0.02 (2s) sichten
 4. `generate_video({image:"<composite>", motion:"<winning cut, refined>", tier:"final", resolution:"720p", aspect_ratio:"9:16"})` → Final
@@ -365,7 +367,7 @@ Two limits the catalog number doesn't show, so they are carried in a `note` fiel
 
 **`sort=trending` is not an API parameter.** The `/api/models` endpoint accepts `trendingScore`, `likes`, `downloads`, `createdAt`, `lastModified` — `trending` returns `400 {"error":"Invalid sort parameter: trending"}`. It is the parameter the HF *website* uses, which is what makes it look plausible. `list_models source="provider"` and `source="trending"` used it and therefore failed with `tool_error` on every single call; both are fixed to `trendingScore`. Also worth knowing: `direction=1` is rejected (descending only, and it is the default) and `limit` is silently capped at 1000 per page.
 
-**Pollinations as second backend.** Filter off by default; API key required since Sep 2026 (anonymous access removed). The live catalog carries ~120 entries, of which ~60 are official image models (the rest are video and community mirrors); 7 of those are curated (see table above), the rest come from `list_models source="pollinations"` under `catalog_extras` with costs. The exact numbers are in `catalog_cache.models_priced` and the `catalog_extras` block itself. No negative prompt, no LoRAs, community alphas as fallback chain.
+**Pollinations as second backend.** Filter off by default; API key required since Sep 2026 (anonymous access removed). The live catalog carries a few hundred entries across all modalities, of which ~60 are official image models (the rest are other modalities and community mirrors); 7 of those are curated (see table above), the rest come from `list_models source="pollinations"` under `catalog_extras` with costs. The exact numbers are in `catalog_cache.models_priced` and the `catalog_extras` block itself. No negative prompt, no LoRAs, community alphas as fallback chain.
 
 **LoRAs via fal-ai.** `generate_image` routes LoRA calls to `fal-ai`; I2I LoRA passthrough exists and is honestly marked "under verification". Curated prompts stay under ~150 words to bound token cost on every-turn injection.
 
