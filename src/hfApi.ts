@@ -81,7 +81,7 @@ function repoNameTokens(modelId: string): Set<string> {
   return new Set(repo.split(/[^a-z0-9]+/).filter((t) => t.length > 0));
 }
 
-export function isQuantizationArtifact(modelId: string): boolean {
+function isQuantizationArtifact(modelId: string): boolean {
   const tokens = repoNameTokens(modelId);
   return QUANTIZATION_MARKERS.some((marker) => tokens.has(marker));
 }
@@ -101,7 +101,7 @@ export function isQuantizationArtifact(modelId: string): boolean {
  * Die eigentliche LoRA-Suche (getLoRAsForModel, list_loras) filtert bewusst
  * NICHT — dort sind genau diese Modelle gesucht.
  */
-export function isLoRAArtifact(modelId: string): boolean {
+function isLoRAArtifact(modelId: string): boolean {
   const tokens = repoNameTokens(modelId);
   return tokens.has("lora") || tokens.has("loras");
 }
@@ -171,7 +171,7 @@ const SDXL_EPOCH_MS = Date.UTC(2023, 6, 1);
 const PRE_SDXL_NAME =
   /stable-diffusion-(v1|v2|1|2)(\b|[-_.])|runwayml\/|compvis\/|\bsd-?(v1|1\.5|15|2)\b|\bv1-5\b/i;
 
-export function isPreSdxlArtifact(modelId: string, createdAt?: string): boolean {
+function isPreSdxlArtifact(modelId: string, createdAt?: string): boolean {
   const repo = modelId.slice(modelId.indexOf("/") + 1);
   if (PRE_SDXL_NAME.test(repo)) return true;
   if (typeof createdAt === "string") {
@@ -290,7 +290,7 @@ async function loadHfCatalog(): Promise<Map<string, HFCatalogEntry>> {
  * Katalog mit Provider-Zuordnung, 12h TTL auf Platte, stale-while-error.
  * Der Aufrufer faellt bei einem Wurf auf die kuratierte Liste zurueck.
  */
-export async function getHfCatalog(): Promise<Map<string, HFCatalogEntry>> {
+async function getHfCatalog(): Promise<Map<string, HFCatalogEntry>> {
   if (hfCatalogIndex && Date.now() - hfCatalogFetchedAt < HF_CATALOG_TTL_MS) {
     return hfCatalogIndex;
   }
@@ -308,29 +308,15 @@ export async function getHfCatalog(): Promise<Map<string, HFCatalogEntry>> {
  * laufen in einer Mapping-Schleife und sollen nicht auf einen await warten
  * muessen. Liefert null, solange der Katalog noch nicht geladen wurde.
  */
-export function getHfCatalogEntry(modelId: string): HFCatalogEntry | null {
+function getHfCatalogEntry(modelId: string): HFCatalogEntry | null {
   return hfCatalogIndex?.get(modelId) ?? null;
 }
 
 /** Provider mit Status live — nur die sind tatsaechlich aufrufbar. */
-export function getHfLiveProviders(modelId: string): string[] {
+function getHfLiveProviders(modelId: string): string[] {
   const entry = getHfCatalogEntry(modelId);
   if (!entry) return [];
   return entry.providers.filter((p) => p.status === "live").map((p) => p.provider);
-}
-
-/**
- * Kann das Modell ueberhaupt image_edit? Zwei getrennte Fragen, die oft
- * verwechselt werden: die Task-Seite sagt, ob das Modell Bildeingaben
- * verarbeitet, der Provider-Status, ob es gerade jemand anbietet.
- */
-export function isHfImageEditCapable(modelId: string): boolean {
-  return getHfCatalogEntry(modelId)?.task === "image-to-image";
-}
-
-/** true, wenn ein Provider live ist — also ein Aufruf nicht sofort scheitert. */
-export function isHfServable(modelId: string): boolean {
-  return getHfLiveProviders(modelId).length > 0;
 }
 
 /**
@@ -340,28 +326,18 @@ export function isHfServable(modelId: string): boolean {
  * mit einem schnellen und einem langsamen Provider trotzdem schnell nutzbar ist.
  * Ohne Messwert null, damit der Aufrufer seine eigene Angabe behält.
  */
-export function hfSpeedFromLatency(latencyMs: number): "fast" | "medium" | "slow" | null {
+function hfSpeedFromLatency(latencyMs: number): "fast" | "medium" | "slow" | null {
   if (!latencyMs || latencyMs <= 0) return null;
   if (latencyMs <= 8000) return "fast";
   if (latencyMs <= 20000) return "medium";
   return "slow";
 }
 
-export function getHfBestLiveLatency(modelId: string): number {
+function getHfBestLiveLatency(modelId: string): number {
   const entry = getHfCatalogEntry(modelId);
   if (!entry) return 0;
   const live = entry.providers.filter((p) => p.status === "live" && p.latencyMs > 0);
   return live.length > 0 ? Math.min(...live.map((p) => p.latencyMs)) : 0;
-}
-
-/** Alle Provider, die im Katalog überhaupt auftauchen — statt hartcodierter Liste. */
-export function listHfCatalogProviders(): string[] {
-  if (!hfCatalogIndex) return [];
-  const seen = new Set<string>();
-  for (const entry of hfCatalogIndex.values()) {
-    for (const p of entry.providers) seen.add(p.provider);
-  }
-  return [...seen].sort();
 }
 
 /** Alter/Status des Katalog-Caches fuer list_models und Diagnose. */
