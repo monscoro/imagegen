@@ -110,9 +110,12 @@ export function getModelCacheInfo(): {
 } {
   const getInfo = (entry: ModelCacheEntry<unknown> | null) => {
     if (!entry) return null;
+    // Per-Eintrag-TTL respektieren: eine unvollstaendige Video-Liste laeuft
+    // nach 10 min ab, nicht nach 12 h — die Diagnose muss das zeigen.
+    const ttl = entry.ttlMs ?? CACHE_TTL_MS;
     return {
       fetchedAt: new Date(entry.fetchedAt),
-      expiresInMs: Math.max(0, CACHE_TTL_MS - (Date.now() - entry.fetchedAt)),
+      expiresInMs: Math.max(0, ttl - (Date.now() - entry.fetchedAt)),
     };
   };
 
