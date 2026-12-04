@@ -1947,19 +1947,31 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
                 incompleteTags: ["text-to-video", "image-to-video"],
               };
             }
+            const polliVideoCaps = await loadPollinationsVideoCapabilities();
             models = [
-              ...buildPollinationsVideoRows(await loadPollinationsVideoCapabilities()),
+              ...buildPollinationsVideoRows(polliVideoCaps),
               ...hfVideo.rows,
             ];
-            // Unvollstaendige HF-Haelfte kennzeichnen: sonst schliesst das
-            // LLM aus der halben Liste, es gebe z.B. kein image-to-video-Modell.
+            // Unvollstaendige Liste kennzeichnen: sonst schliesst das LLM aus
+            // einer halben Liste, es gebe z.B. kein image-to-video-Modell. Das
+            // gilt fuer BEIDE Haelften — der Ausfall der Pollinations-Haelfte
+            // war bisher still (nur HF meldete etwas).
+            const incompleteParts: string[] = [];
             if (hfVideo.incompleteTags.length > 0) {
-              videoIncompleteNote =
+              incompleteParts.push(
                 hfVideo.incompleteTags.length >= 2
-                  ? "HF video list incomplete - the whole HF half failed to load, " +
-                    "so only Pollinations rows are listed."
-                  : `HF video list incomplete - the ${hfVideo.incompleteTags.join(", ")} page(s) ` +
-                    "failed to load, so models of that kind are missing from the HF half.";
+                  ? "the whole HF half failed to load"
+                  : `the HF ${hfVideo.incompleteTags.join(", ")} page(s) failed to load, ` +
+                    "so models of that kind are missing from the HF half"
+              );
+            }
+            if (!polliVideoCaps) {
+              incompleteParts.push(
+                "the Pollinations video catalog was unreachable, so the Pollinations half is missing"
+              );
+            }
+            if (incompleteParts.length > 0) {
+              videoIncompleteNote = `video list incomplete: ${incompleteParts.join("; ")}.`;
             }
             break;
           }

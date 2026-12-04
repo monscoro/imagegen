@@ -13,7 +13,7 @@ interface ModelCache {
   provider: Record<string, ModelCacheEntry<ModelInfo[]>>;
   trending: Record<number, ModelCacheEntry<ModelInfo[]>>;
   downloads: Record<number, ModelCacheEntry<ModelInfo[]>>;
-  video: Record<number, ModelCacheEntry<VideoModelList>>;
+  video: Record<string, ModelCacheEntry<VideoModelList>>;
   /** LoRA-Suchen (Phase 2.B): Key = base_model|search|limit, kleinteilig. */
   lora: Record<string, ModelCacheEntry<LoRAInfo[]>>;
 }
@@ -73,14 +73,24 @@ export function setCachedDownloadedModels(limit: number, models: ModelInfo[]): v
   };
 }
 
-export function getCachedVideoModels(limit: number): VideoModelList | null {
-  const entry = cache.video[limit];
+/**
+ * Video-Listen-Cache. Der Key enthaelt einen Token-Fingerprint wie bei den
+ * LoRA-Suchen: das Token aendert die Sichtbarkeit (gated Repos), sonst
+ * lieferte eine Suche ohne Token die Treffer des Tokens fuer bis zu 12 h.
+ */
+export function getCachedVideoModels(limit: number, tokenKey = ""): VideoModelList | null {
+  const entry = cache.video[`${limit}|${tokenKey}`];
   if (!isCacheValid(entry ?? null)) return null;
   return entry?.models ?? null;
 }
 
-export function setCachedVideoModels(limit: number, models: VideoModelList, ttlMs?: number): void {
-  cache.video[limit] = {
+export function setCachedVideoModels(
+  limit: number,
+  models: VideoModelList,
+  ttlMs?: number,
+  tokenKey = ""
+): void {
+  cache.video[`${limit}|${tokenKey}`] = {
     fetchedAt: Date.now(),
     models,
     ...(ttlMs !== undefined ? { ttlMs } : {}),

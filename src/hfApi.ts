@@ -221,6 +221,18 @@ function indexHfCatalog(entries: HFCatalogEntry[]): Map<string, HFCatalogEntry> 
     }
     known.providers = [...merged.values()];
     known.likes = Math.max(known.likes, entry.likes);
+    // Steht das Modell auf BEIDEN Seiten desselben Medientyps (text-* UND
+    // image-*), gilt der faehigere Task: "image-*" kann mehr (Startframe bei
+    // Video, Edit bei Bild). Bisher gewann der ERSTE Treffer, und text-* wird
+    // zuerst geholt (CATALOG_TASKS) — ein duales Modell wurde also als
+    // "nur text" etikettiert: video_task:'text-to-video' (obwohl es ein
+    // Startframe kann) bzw. image_edit:false (obwohl es editieren kann).
+    if (
+      (known.task === "text-to-image" && entry.task === "image-to-image") ||
+      (known.task === "text-to-video" && entry.task === "image-to-video")
+    ) {
+      known.task = entry.task;
+    }
   }
   return index;
 }
@@ -653,7 +665,8 @@ export async function getHfVideoModels(
   limit: number = 20,
   token?: string
 ): Promise<VideoModelList> {
-  const cached = getCachedVideoModels(limit);
+  const tokenKey = tokenFingerprint(token);
+  const cached = getCachedVideoModels(limit, tokenKey);
   if (cached) return cached;
 
   const fetchLimit = Math.min(limit * 12, 500);
@@ -689,7 +702,7 @@ export async function getHfVideoModels(
       rows: [],
       incompleteTags: failedTags.length > 0 ? [...failedTags] : [...HF_VIDEO_TAGS],
     };
-    setCachedVideoModels(limit, empty, EMPTY_RESULT_TTL_MS);
+    setCachedVideoModels(limit, empty, EMPTY_RESULT_TTL_MS, tokenKey);
     return empty;
   }
 
@@ -718,7 +731,8 @@ export async function getHfVideoModels(
   setCachedVideoModels(
     limit,
     result,
-    failedTags.length > 0 ? EMPTY_RESULT_TTL_MS : undefined
+    failedTags.length > 0 ? EMPTY_RESULT_TTL_MS : undefined,
+    tokenKey
   );
   return result;
 }

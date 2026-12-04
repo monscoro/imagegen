@@ -348,6 +348,15 @@ export function resolveVideoTarget(
     // Modellkatalogs gewaehlt. Explizit gesetzte Aufloesungen bleiben hart
     // validiert (fail fast), sie werden NICHT still ersetzt.
     resolution = defaultResolution(liveEntry, resolutions);
+    if (!resolution) {
+      // Weder Live-Katalog noch statische Tabelle kennen das Modell: die
+      // Tool-Zusage "blank = cheapest" ist dann nicht einloesbar. Der Provider
+      // setzt seinen Default — der ist nicht zwingend der guenstigste.
+      notes.push(
+        `'${model}' is not in the video catalog - resolution was left to the provider default ` +
+          "(not necessarily the cheapest). Check list_models source='video' for known models."
+      );
+    }
   }
   if (resolution && resolutions && !resolutions.includes(resolution)) {
     throw new Error(
