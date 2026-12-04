@@ -75,6 +75,19 @@ export function getHfCatalogCacheFile(): string {
   return path.join(getCatalogCacheDir(), "huggingface-catalog.json");
 }
 
+/**
+ * Existiert die Cache-Datei? Billiger als readHfCatalogCache() — der
+ * vollstaendige Parse kostet bei ~430 KB Dateigroesse mehrere Millisekunden
+ * und wird bei jedem list_models-Aufruf gebraucht.
+ */
+export function hfCatalogCacheExists(): boolean {
+  try {
+    return fs.existsSync(getHfCatalogCacheFile());
+  } catch {
+    return false;
+  }
+}
+
 export function readHfCatalogCache(): HFCatalogEnvelope | null {
   try {
     const file = getHfCatalogCacheFile();

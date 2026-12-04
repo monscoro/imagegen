@@ -17,6 +17,7 @@ import {
   writeHfCatalogCache,
   fetchHfCatalog,
   getHfCatalogCacheFile,
+  hfCatalogCacheExists,
   type HFCatalogEntry,
   type HFTask,
 } from "./hfCatalogCache";
@@ -351,8 +352,37 @@ export function getHfCatalogCacheInfo(): {
   lastFetchFailureAt: Date | null;
   incompleteTasks: HFTask[];
 } {
-  const disk = readHfCatalogCache();
   const now = Date.now();
+  const file = getHfCatalogCacheFile();
+
+  // Der Index liegt nach dem ersten Katalogzugriff im Speicher — und genau
+  // dort stehen dieselben Daten, die vorher von der Platte gelesen wurden.
+  // Die Datei ist ~430 KB: sie bei JEDEM list_models-Aufruf neu zu lesen und
+  // zu parsen kostete mehrere Millisekunden pro Aufruf, ohne neuen Inhalt zu
+  // liefern. Der Speicherstand ist zugleich der aktuellere (ein Refetch im
+  // Prozess schreibt die Datei, der Index ist aber schon aktualisiert).
+  if (hfCatalogIndex) {
+    let modelsWithProviders = 0;
+    for (const entry of hfCatalogIndex.values()) {
+      // Nur live zaehlen: staging/error-only Modelle sind nicht aufrufbar,
+      // und die Filterkette (keepUsableModels, image-edit) verlangt live.
+      if (entry.providers.some((p) => p.status === "live")) modelsWithProviders++;
+    }
+    return {
+      fetchedAt: new Date(hfCatalogFetchedAt),
+      expiresInMs: Math.max(0, HF_CATALOG_TTL_MS - (now - hfCatalogFetchedAt)),
+      file,
+      persisted: hfCatalogCacheExists(),
+      models: hfCatalogIndex.size,
+      modelsWithProviders,
+      lastFetchFailureAt: lastHfFetchFailureAt > 0 ? new Date(lastHfFetchFailureAt) : null,
+      incompleteTasks: [...hfCatalogIncompleteTasks],
+    };
+  }
+
+  // Noch kein Speicherstand: die Platte ist die Quelle (erster Aufruf nach
+  // einem Plugin-Neustart).
+  const disk = readHfCatalogCache();
   // Ueber eindeutige IDs zaehlen, nicht ueber die rohen Array-Eintraege: ein
   // Modell steht in beiden Task-Seiten und wuerde sonst doppelt gezaehlt.
   // Bewusst ein Set statt indexHfCatalog(): der Merge der Providerlisten ist
@@ -373,7 +403,7 @@ export function getHfCatalogCacheInfo(): {
   return {
     fetchedAt: disk ? new Date(disk.fetchedAt) : null,
     expiresInMs: disk ? Math.max(0, HF_CATALOG_TTL_MS - (now - disk.fetchedAt)) : 0,
-    file: getHfCatalogCacheFile(),
+    file,
     persisted: disk !== null,
     models: seen.size,
     modelsWithProviders,
