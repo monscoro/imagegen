@@ -138,6 +138,32 @@ export interface ResolvedVideoTarget {
 }
 
 import type { PollinationsVideoModelCapabilities } from "./pollinations";
+import { videoRatePoints } from "./videoCost";
+
+/**
+ * Leeres `resolution` -> guenstigste unterstuetzte Aufloesung des Modells.
+ *
+ * Ohne Tarifdaten (provider-billed) faellt der Katalog-Default
+ * (pricing_default_label) zurueck, danach die erste unterstuetzte
+ * Aufloesung. Bewusst NICHT "480p": das ist bei seedance richtig, aber bei
+ * grok-imagine-video (nur 720p) ein Fehler, und ein fixer Default laege
+ * genau an der Stelle, an der das LLM denkt, es sei alles in Ordnung.
+ */
+function defaultResolution(
+  cap: PollinationsVideoModelCapabilities | undefined,
+  resolutions: string[] | undefined
+): string {
+  if (!resolutions || resolutions.length === 0) return "";
+  if (cap) {
+    const cheapest = videoRatePoints(cap)
+      .filter((p) => resolutions.includes(p.label))
+      .sort((a, b) => a.rate - b.rate)[0];
+    if (cheapest) return cheapest.label;
+    const label = cap.pricing_default_label;
+    if (label && resolutions.includes(label)) return label;
+  }
+  return resolutions[0];
+}
 
 /**
  * Einstiegspunkt der Modell-Aufloesung: Tier → Modell, dann alle Limits.
@@ -226,6 +252,16 @@ export function resolveVideoTarget(
   }
 
   let resolution = input.resolution.trim();
+  if (!resolution) {
+    // Leer = guenstigste unterstuetzte Aufloesung (Default fuer Exploration):
+    // seedance kostet 480p 0.00992, 720p 0.021 und 1080p 0.0486 pollen/s, und
+    // grok-imagine-video kann nur 720p. Ein fester Default ("480p") auf
+    // Modellebene waere deshalb genau fuer das final-Tier ein toter Fehler —
+    // deshalb wird hier nichts geraten, sondern der guenstigste Punkt des
+    // Modellkatalogs gewaehlt. Explizit gesetzte Aufloesungen bleiben hart
+    // validiert (fail fast), sie werden NICHT still ersetzt.
+    resolution = defaultResolution(liveEntry, resolutions);
+  }
   if (resolution && resolutions && !resolutions.includes(resolution)) {
     throw new Error(
       `Resolution '${resolution}' is not supported by '${model}'. ` +

@@ -9,7 +9,8 @@
     "build": "tsc",
     "test:guard": "node scripts/check-inclination-video-guard.js",
     "test:scope": "npm run build && node scripts/check-inclination-scope.js",
-    "test:costs": "npm run build && node scripts/check-video-costs.js"
+    "test:costs": "npm run build && node scripts/check-video-costs.js",
+    "test:target": "npm run build && node scripts/check-video-target.js"
   },
   "keywords": [
     "lmstudio",

@@ -1311,8 +1311,10 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           exploration), standard (sweet spot with audio), final (most tolerant filters).
           Explicit model_id wins.
         • 'duration' is validated against the model's limits and fails fast (veo 4/6/8, wan 2–15 …).
-        • 'resolution': tier string per model ("480p"/"720p"/"1080p") — 480p default keeps
-          exploration cheap, raise for finals. 'aspect_ratio': "16:9"/"9:16" (blank = server decides).
+        • 'resolution': tier string per model ("480p"/"720p"/"1080p") — blank = cheapest
+          resolution the model supports (draft 480p, final 720p), so exploration stays cheap.
+          An explicit value is validated and fails fast if the model cannot do it.
+          'aspect_ratio': "16:9"/"9:16" (blank = server decides).
         • 'end_image' (optional): end frame (models with end_frame capability). 'audio' where supported.
 
         BACKENDS: 'pollinations' (default, needs pollinationsApiKey) — full feature set above, verified live.
@@ -1357,7 +1359,8 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         ),
         cuts: z.array(z.string().trim().min(1)).max(6).default([]).describe(
           "Exploration set: 2–6 motion variants of the SAME still, rendered sequentially " +
-          "(cheap: use tier='draft', resolution='480p' — a 4-cut set costs ~0.20 pollen at 5s). " +
+          "(cheap: use tier='draft' — resolution defaults to the cheapest the model " +
+          "supports, 480p; a 4-cut set costs ~0.20 pollen at 5s). " +
           "One failed cut doesn't kill the set; each cut returns file_path or error. " +
           "A single entry behaves exactly like 'motion' (flat result shape)."
         ),
@@ -1370,7 +1373,8 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "Model tier when model_id is blank (backend='pollinations' only, ignored with 'hf'): " +
           "draft = bytedance/seedance-1-pro-fast (cheapest), " +
           "standard = minimax/minimax-h3-max-turbo (sweet spot, audio), " +
-          "final = x-ai/grok-imagine-video (most tolerant filters). Pick is reported in notes."
+          "final = x-ai/grok-imagine-video (most tolerant filters, 720p only). " +
+          "Pick is reported in notes."
         ),
         duration: z.number().int().min(1).max(120).default(5).describe(
           "Clip length in seconds (backend='pollinations' only, ignored with 'hf' — noted). " +
@@ -1380,9 +1384,11 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           'Orientation, e.g. "16:9" or "9:16" (fashion portrait). Blank = server decides. ' +
           "h3-max-turbo also supports 21:9/4:3/1:1/3:4. Pollinations only in v1 — ignored with backend='hf' (noted)."
         ),
-        resolution: z.string().default("480p").describe(
+        resolution: z.string().default("").describe(
           "Resolution tier per model (480p/720p/1080p; minimax uses 768p instead of 720p). " +
-          "480p keeps exploration cheap; raise for finals. Higher tiers bill more per second. " +
+          "Blank = cheapest resolution the model supports (draft 480p, final 720p) — keeps " +
+          "exploration cheap. An explicit value is validated and fails fast if the model " +
+          "cannot do it. Higher tiers bill more per second. " +
           "Pollinations only in v1 — ignored with backend='hf' (noted)."
         ),
         audio: z.boolean().default(false).describe(
