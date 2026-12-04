@@ -6,12 +6,19 @@ import * as os from "os";
  * Zentrale Ablageorte fuer alle Plugin-Caches und -Stores.
  *
  * Vor dem Umbenennen von `hf-image-gen` auf `image-gen` lagen die Dateien in
- * ~/.cache/hf-image-gen/. Der alte Name bleibt als Legacy-Pfad erhalten:
- * `resolveExistingCacheFile` faellt darauf zurueck, solange die neue Datei
- * noch fehlt, damit Directives (Neigungsprompts) und die Bibliothek nach dem
- * Update nicht verloren gehen. `dropLegacyCacheFile` entfernt die alte Datei,
- * sobald in die neue geschrieben wurde — ein Downgrade liest sonst einen
+ * ~/.cache/hf-image-gen/, noch frueher im projekt-lokalen tmp/ des Plugins.
+ * Beide bleiben als Migrationsquellen erhalten: solange am neuen Ort noch
+ * nichts liegt, wird die Altdatei gelesen, damit Directives
+ * (Neigungsprompts) und die Bibliothek nach dem Update nicht verloren gehen.
+ * Nach dem ersten erfolgreichen Schreiben in den aktuellen Cache fallen die
+ * Quellen weg (`dropLegacyCacheFile`) — ein Downgrade liest sonst einen
  * eingefrorenen Stand.
+ *
+ * WICHTIG: der aktuelle Cache hat beim Lesen VORRANG vor den Altquellen.
+ * Stand die Altquelle vorne (frueherer Fehler), las jeder Start den
+ * eingefrorenen Altstand aus tmp/, waehrend die Aenderungen seit dem Update
+ * in den aktuellen Cache geschrieben wurden — sie waren beim Neustart weg.
+ * Altquellen sind Migrationsquellen, kein Overlay.
  *
  * Ueberschreiben laesst sich der Pfad per IMAGE_GEN_CACHE_DIR (alt:
  * HF_IMAGE_GEN_CACHE_DIR, wird weiterhin gelesen), damit Tests und Probes die
@@ -43,15 +50,27 @@ function legacyCacheFile(name: string): string {
 }
 
 /**
- * Lesepfad: erster existierender Kandidat aus `extraCandidates` (z. B. das
- * project-lokale tmp/), dem aktuellen Cache und dem Legacy-Verzeichnis.
- * Ohne Treffer wird der aktuelle Cache zurueckgegeben (Datei existiert dann
- * noch nicht).
+ * Projekt-lokales tmp/ der alten Store-Ablage (liegt neben den kompilierten
+ * Modulen, also im Plugin-Ordner). War frueher die PRIMAERE Ablage — existiert
+ * deshalb auf fast jeder Installation mit echten Nutzerdaten.
  */
-export function resolveExistingCacheFile(name: string, extraCandidates: string[] = []): string {
+function legacyProjectTmpFile(name: string): string {
+  return path.join(__dirname, "tmp", name);
+}
+
+/** Alle Altquellen einer Datei (Migrationskandidaten). */
+function legacyCandidates(name: string): string[] {
+  return [legacyProjectTmpFile(name), legacyCacheFile(name)];
+}
+
+/**
+ * Lesepfad: der aktuelle Cache zuerst, dann die Altquellen. Ohne Treffer wird
+ * der aktuelle Cache zurueckgegeben (Datei existiert dann noch nicht).
+ */
+export function resolveExistingCacheFile(name: string): string {
   const current = getCacheFile(name);
-  const candidates = overrideDir() ? [current] : [...extraCandidates, current, legacyCacheFile(name)];
-  for (const candidate of candidates) {
+  if (overrideDir()) return current;
+  for (const candidate of [current, ...legacyCandidates(name)]) {
     try {
       if (fs.existsSync(candidate)) return candidate;
     } catch {
@@ -62,14 +81,15 @@ export function resolveExistingCacheFile(name: string, extraCandidates: string[]
 }
 
 /**
- * Legacy-Datei nach einem erfolgreichen Schreiben in den aktuellen Cache
+ * Altquellen nach einem erfolgreichen Schreiben in den aktuellen Cache
  * entfernen. Best-effort: ein Fehler darf den Store nicht beeinflussen.
  */
 export function dropLegacyCacheFile(name: string): void {
   if (overrideDir()) return;
   try {
-    const legacy = legacyCacheFile(name);
-    if (fs.existsSync(legacy)) fs.rmSync(legacy, { force: true });
+    for (const legacy of legacyCandidates(name)) {
+      if (fs.existsSync(legacy)) fs.rmSync(legacy, { force: true });
+    }
   } catch {
     // beste-effort
   }
@@ -86,27 +106,33 @@ export function dropLegacyCacheFile(name: string): void {
  * die gerade geschriebene Datei ohne Aktivierungsfelder vor, ein Read-Modify-
  * Write wuerde dort nie greifen.
  *
- * Anders als `dropLegacyCacheFile` braucht es hier keinen Override-Schutz: es
- * zielt nur auf `getCacheFile(name)` (den aktuellen Cache), nie auf den
- * Legacy-Pfad im homedir — bei gesetztem IMAGE_GEN_CACHE_DIR ist das die
- * temporaere Datei, die ohnehin niemandem gehoert.
+ * Gescrubbt wird JEDE vorhandene Fassung (aktueller Cache und Altquellen):
+ * die Datei, die der Store gerade liest, ist nicht immer die im aktuellen
+ * Cache — liegt dort nichts, liest er die Altquelle, und die muesste sonst
+ * beim Downgrade den globalen Stack wiederbeleben.
  */
 export function dropLegacyActiveState(name: "directives.json" | "library.json"): void {
   try {
-    const file = getCacheFile(name);
-    if (!fs.existsSync(file)) return;
-    const parsed = JSON.parse(fs.readFileSync(file, "utf-8")) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object") return;
-    const hadActive =
-      Array.isArray(parsed.activeIds) ||
-      Array.isArray(parsed.activeRecords) ||
-      "activeId" in parsed;
-    if (!hadActive) return;
-    delete parsed.activeIds;
-    delete parsed.activeRecords;
-    delete parsed.activeId;
-    fs.writeFileSync(file, JSON.stringify(parsed, null, 2), "utf-8");
+    const targets = overrideDir() ? [getCacheFile(name)] : [getCacheFile(name), ...legacyCandidates(name)];
+    for (const file of targets) {
+      try {
+        if (!fs.existsSync(file)) continue;
+        const parsed = JSON.parse(fs.readFileSync(file, "utf-8")) as Record<string, unknown>;
+        if (!parsed || typeof parsed !== "object") continue;
+        const hadActive =
+          Array.isArray(parsed.activeIds) ||
+          Array.isArray(parsed.activeRecords) ||
+          "activeId" in parsed;
+        if (!hadActive) continue;
+        delete parsed.activeIds;
+        delete parsed.activeRecords;
+        delete parsed.activeId;
+        fs.writeFileSync(file, JSON.stringify(parsed, null, 2), "utf-8");
+      } catch {
+        // beste-effort: eine kaputte Altdatei darf den Start nicht verhindern
+      }
+    }
   } catch {
-    // beste-effort: eine kaputte Altdatei darf den Start nicht verhindern
+    // beste-effort
   }
 }

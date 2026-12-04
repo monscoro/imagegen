@@ -26,7 +26,6 @@ import {
  */
 
 /** Altes project-lokales Verzeichnis, nur noch als Lese-Fallback (siehe cachePaths). */
-const LEGACY_PROJECT_TMP = path.join(__dirname, "tmp");
 const STORE_FILE = getCacheFile("library.json");
 
 interface PersistedLibrary {
@@ -95,7 +94,8 @@ function loadPersisted(): PersistedLibrary {
     // darf nicht gelesen und nach einem Downgrade nicht wieder geschrieben
     // werden. Muss VOR dem Einlesen passieren (siehe cachePaths).
     dropLegacyActiveState("library.json");
-    const file = resolveExistingCacheFile("library.json", [path.join(LEGACY_PROJECT_TMP, "library.json")]);
+    // Liest den aktuellen Cache zuerst, dann die Altquellen (tmp/, hf-image-gen).
+    const file = resolveExistingCacheFile("library.json");
     if (fs.existsSync(file)) {
       const raw = fs.readFileSync(file, "utf-8");
       const parsed = JSON.parse(raw) as Partial<PersistedLibrary>;

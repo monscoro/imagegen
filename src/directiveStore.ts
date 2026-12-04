@@ -14,7 +14,6 @@ import {
 export { type WorkingDirCapable } from "./workspace";
 
 /** Altes project-lokales Verzeichnis, nur noch als Lese-Fallback (siehe cachePaths). */
-const LEGACY_PROJECT_TMP = path.join(__dirname, "tmp");
 const STORE_FILE = getCacheFile("directives.json");
 
 interface PersistedStore {
@@ -106,9 +105,8 @@ function loadPersisted(): PersistedStore {
     // darf nicht gelesen und nach einem Downgrade nicht wieder geschrieben
     // werden. Muss VOR dem Einlesen passieren (siehe cachePaths).
     dropLegacyActiveState("directives.json");
-    const file = resolveExistingCacheFile("directives.json", [
-      path.join(LEGACY_PROJECT_TMP, "directives.json"),
-    ]);
+    // Liest den aktuellen Cache zuerst, dann die Altquellen (tmp/, hf-image-gen).
+    const file = resolveExistingCacheFile("directives.json");
     if (fs.existsSync(file)) {
       const raw = fs.readFileSync(file, "utf-8");
       const parsed = JSON.parse(raw) as PersistedStore & { activeId?: string | null };

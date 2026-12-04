@@ -13,6 +13,7 @@
     "test:images": "npm run build && node scripts/check-image-costs.js",
     "test:target": "npm run build && node scripts/check-video-target.js",
     "test:catalog": "npm run build && node scripts/check-hf-catalog-merge.js",
+    "test:migration": "npm run build && node scripts/check-cache-migration.js",
     "test:tools": "npm run build && node scripts/check-tools-smoke.js"
   },
   "keywords": [
