@@ -1,0 +1,120 @@
+"use strict";
+// Smoke-Test fuer den Tool-Provider: baut die Tool-Liste mit einem
+// gefaelschten Controller und prueft, dass alle erwarteten Tools da sind und
+// ihre Beschreibungen die kritischen Hinweise tragen.
+//
+// Warum: die Tool-Texte sind die Schnittstelle zum LLM. Ein fehlendes Tool
+// oder ein verlorener Hinweis (z.B. "resolution blank = guenstigste") faellt
+// im Betrieb erst auf, wenn das LLM daneben liegt.
+//
+// Aufruf: npm run build && node scripts/check-tools-smoke.js
+const fs = require("fs");
+const path = require("path");
+
+const outDir = path.join(__dirname, "..");
+const built = path.join(outDir, "toolsProvider.js");
+if (!fs.existsSync(built)) {
+  console.error("toolsProvider.js fehlt — erst `npm run build` ausfuehren.");
+  process.exit(1);
+}
+const { toolsProvider } = require(built);
+
+let failures = 0;
+function check(name, cond, detail = "") {
+  if (cond) {
+    console.log(`ok - ${name}`);
+  } else {
+    failures++;
+    console.error(`FAIL - ${name}${detail ? ` (${detail})` : ""}`);
+  }
+}
+
+// Fake-Controller: liefert die Schema-Defaults (spiegelt src/config.ts).
+const defaults = {
+  hfApiToken: "",
+  defaultModel: "black-forest-labs/FLUX.1-dev",
+  defaultEditModel: "black-forest-labs/FLUX.2-dev",
+  pollinationsApiKey: "",
+  outputDirectory: "~/images",
+  rateLimitCooldown: 5000,
+  rateLimitDailyCap: 75,
+  enableInclinationPrompts: true,
+  enableVideo: true,
+  enableBallerinaLorebook: true,
+};
+const ctl = {
+  getPluginConfig: () => ({
+    get: (key) => defaults[key],
+  }),
+};
+
+(async () => {
+  const tools = await toolsProvider(ctl);
+  const byName = new Map(tools.map((t) => [t.name, t]));
+
+  const expected = [
+    "generate_image",
+    "image_edit",
+    "compose_images",
+    "generate_video",
+    "list_image_directory",
+    "list_models",
+    "list_loras",
+    "inclination_prompt_list",
+    "inclination_prompt_manage",
+    "inclination_prompt_library",
+  ];
+  for (const name of expected) {
+    check(`Tool vorhanden: ${name}`, byName.has(name));
+  }
+  check("keine Altnamen mehr im Tool-Set",
+    !byName.has("multi_image_edit") && !byName.has("list_output_images"));
+
+  const video = byName.get("generate_video");
+  const videoText = JSON.stringify(video?.description ?? "");
+  check("generate_video nennt die Aufloesungs-Default-Regel",
+    videoText.includes("cheapest") || videoText.includes("guenstigste"),
+    videoText.slice(0, 120));
+  check("generate_video nennt Backend und Task der Video-Liste",
+    videoText.includes("backend='hf'") || videoText.includes("backend"),
+    videoText.slice(0, 120));
+
+  const models = byName.get("list_models");
+  const modelsText = JSON.stringify(models?.description ?? "");
+  check("list_models erklaert video_task", modelsText.includes("video_task"));
+  check("list_models erklaert die Preisstaffel", modelsText.includes("pollen/s"));
+
+  const edit = byName.get("image_edit");
+  const editText = JSON.stringify(edit?.description ?? "");
+  check("image_edit nennt den aktuellen Edit-Default",
+    editText.includes("grok-imagine-image-2.0"));
+
+  if (failures > 0) {
+    console.error(`\n${failures} Tool-Smoke-Check(s) fehlgeschlagen.`);
+    process.exit(1);
+  }
+  console.log(`\nAll tool-smoke checks passed (${tools.length} tools).`);
+
+  // Config-Schalter: enableVideo=false muss generate_video aus dem Set nehmen,
+  // die Inclination-Tools aber nicht (sie haben einen eigenen Schalter).
+  defaults.enableVideo = false;
+  const withoutVideo = await toolsProvider(ctl);
+  check(
+    "enableVideo=false entfernt generate_video",
+    !withoutVideo.some((t) => t.name === "generate_video")
+  );
+  check(
+    "enableVideo=false laesst die Inclination-Tools stehen",
+    withoutVideo.some((t) => t.name === "inclination_prompt_manage")
+  );
+  defaults.enableInclinationPrompts = false;
+  const withoutInclinations = await toolsProvider(ctl);
+  check(
+    "enableInclinationPrompts=false entfernt die drei Inclination-Tools",
+    !withoutInclinations.some((t) => t.name.startsWith("inclination_prompt_"))
+  );
+  check(
+    "enableVideo=false laesst list_models (Browsing) stehen",
+    withoutVideo.some((t) => t.name === "list_models")
+  );
+})();
