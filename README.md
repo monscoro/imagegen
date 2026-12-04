@@ -93,20 +93,20 @@ image_edit(image, images?, prompt, backend?, model_id?, provider?, negative_prom
 
 Reference image(s) = **KEEP**, prompt = **CHANGE** (mirrors the Neigungsprompt gates). `image` is the **first** reference and is always a plain string. Absolute local paths are preferred (the `file_path` returned by an earlier result); bare filenames, relative paths and public URLs also work. Leave `images` unset for a single-image edit. If the result has to **merge two or more images** rather than change one, use [`compose_images`](#compose_images--combine-two-or-more-images-pollinations) — it shares this implementation and requires at least 2 references.
 
-**Multi-image editing is supported by the `pollinations` backend:** put the first reference in `image` and up to 15 more in `images` — all are uploaded together in one `POST /v1/images/edits` request, order preserved, so the prompt can address them by position. (An earlier version accepted an array in `image`; models that stringified that array into a single string caused "Reference image not found" errors, so `image` is string-only and a stringified array is still auto-recovered for compatibility.) The tool reads `max_reference_images` from the live model catalog and puts a note in the result when the count exceeds it — it does **not** block, because the catalog is only advisory (`flux.1-kontext-pro` declares 1 and silently drops the second image). Models verified to combine several references: `black-forest-labs/flux.2-klein-4b` (10), `openai/gpt-image-2` (16), `bytedance/seedream-5.0-lite` (14), `google/gemini-3-pro-image` (14). HF remains single-reference only.
+**Multi-image editing is supported by the `pollinations` backend:** put the first reference in `image` and up to 15 more in `images` — all are uploaded together in one `POST /v1/images/edits` request, order preserved, so the prompt can address them by position. (An earlier version accepted an array in `image`; models that stringified that array into a single string caused "Reference image not found" errors, so `image` is string-only and a stringified array is still auto-recovered for compatibility.) The tool reads `max_reference_images` from the live model catalog and puts a note in the result when the count exceeds it — it does **not** block, because the catalog is only advisory (`flux.1-kontext-pro` declares 1 and silently drops the second image). Models verified to combine several references: `black-forest-labs/flux.2-klein-4b` (10), `openai/gpt-image-2` (16), `google/gemini-3-pro-image` (14). HF remains single-reference only.
 
 | Parameter | Default | Description |
 |---|---|---|
 | `image` | _(required)_ | The first reference image as a string. An array here is rejected/auto-recovered — use `images` instead. |
 | `images` | unset | Optional further references (1–15, ordered) for 2+ image edits; requires `backend="pollinations"`. |
 | `backend` | `"hf"` | `"hf"` (needs HF token, exactly one image) or `"pollinations"` (needs pollinationsApiKey, single or multi-reference). |
-| `model_id` | _(backend default)_ | hf: `defaultEditModel` (`FLUX.2-dev`). pollinations: blank = `x-ai/grok-imagine-image-2.0` (few filters, up to 3 references, paid); for more references pick a model with a higher `max_reference_images`, e.g. `black-forest-labs/flux.2-klein-4b` (alias `klein`) or `seedream5`. |
+| `model_id` | _(backend default)_ | hf: `defaultEditModel` (`FLUX.2-dev`). pollinations: blank = `x-ai/grok-imagine-image-2.0` (few filters, up to 3 references, paid); for more references pick a model with a higher `max_reference_images`, e.g. `black-forest-labs/flux.2-klein-4b` (alias `klein`) or `nanobanana-pro`. |
 | `provider` / `negative_prompt` / `lora_id` | | HF only — ignored or rejected with pollinations. |
 | `quality` | unset | pollinations only; documented for gpt-image/grok-imagine-image-2.0. |
 | `width` / `height` | `0` (= default) | pollinations only (0–2048), sent as POST `size=WIDTHxHEIGHT`. Both required — a single dimension is ignored with a note. |
 | `name` | `""` | Optional filename slug for the result — same sanitize/append rules as `generate_image`. |
 
-**hf:** only editing-native models work — base T2I models (FLUX.1-dev, SDXL, Qwen-Image) have no image-to-image provider mapping and fail; the error message says exactly that. `lora_id` is passed through to fal-ai (I2I effectiveness under verification). **pollinations:** default is deliberately non-restrictive (`grok-imagine-image-2.0`) — kontext/seedream strict filters flag fashion-editorial and burn credits on failed edits. For a single reference that still needs precise KEEP/CHANGE work, `flux.1-kontext-pro` is the recommended pick (0.03 pollen/Bild, kein paid_only, editing-native, holds pose/composition/identity and follows complex instructions); only intimate fashion-editorial edits need the permissive default. Returns `file_path`, `output_dir`, `backend`, the full `quota` block, and a clear warning when the plugin's daily limit is hit.
+**hf:** only editing-native models work — base T2I models (FLUX.1-dev, SDXL, Qwen-Image) have no image-to-image provider mapping and fail; the error message says exactly that. `lora_id` is passed through to fal-ai (I2I effectiveness under verification). **pollinations:** default is deliberately non-restrictive (`grok-imagine-image-2.0`) — kontext/seedream strict filters flag fashion-editorial and burn credits on failed edits. For a single reference the curated choice is `x-ai/grok-imagine-image-2.0` (few filters, keeps pose/composition/identity, paid); strict-filter models such as kontext/seedream stay in the live list and flag fashion-editorial while still charging credits. Returns `file_path`, `output_dir`, `backend`, the full `quota` block, and a clear warning when the plugin's daily limit is hit.
 
 ### `compose_images` — Combine two or more images (pollinations)
 
@@ -146,11 +146,11 @@ list_models(source?, provider?, limit?, include_loras?, include_catalog?, filter
 
 | Source | For | Notes |
 |---|---|---|
-| `curated` (default) | `generate_image` + `hf` | 11 expert-verified HF IDs, always available offline. |
+| `curated` (default) | `generate_image` + `hf` | 5 curated HF IDs (bewährt/aktuell/stabil; `curation_note` explains each), available offline. |
 | `image-edit` | `image_edit` + `hf` | Every HF model with `pipeline_tag=image-to-image` that a provider currently serves (~110), curated first. |
 | `provider` | `generate_image` + `hf` | Needs `provider` (fal-ai, replicate, wavespeed, …). Never `pollinations` — use `source="pollinations"`. |
 | `trending` / `downloads` | `generate_image` + `hf` | Live HF catalog, ranked by `trendingScore` or `downloads`. |
-| `pollinations` | `generate_image`/`image_edit` + `pollinations` | 7 curated models plus `catalog_extras` with the non-curated live image models (the count moves with the catalog - see `catalog_cache.models_priced`; every row carries its `cost` and aliases; grok shows its `quality` ladder). Requires API key. Aliases: `flux`, `kontext`, `seedream5`, `klein`, `gpt-image-2`, `grok-imagine-image-2.0`, `nanobanana-pro`. |
+| `pollinations` | `generate_image`/`image_edit` + `pollinations` | 5 curated models plus `catalog_extras` with the non-curated live image models (the count moves with the catalog - see `catalog_cache.models_priced`; every row carries its `cost` and aliases; grok shows its `quality` ladder). Requires API key. Aliases: `flux`, `klein`, `gpt-image-2`, `grok-imagine-image-2.0`, `nanobanana-pro`. |
 | `video` | `generate_video` + `pollinations` (HF rows: future backend) | Pollinations live rows first (durations, resolutions, caps, full pollen/s rate ladder per row), then HF live rows (`text-to-video` + `image-to-video` tags, provider-enriched). Prices that vary by resolution show the whole ladder (e.g. `480p 0.00992, 720p 0.021, 1080p 0.0486`); `provider-billed` means no fixed pollen/s. No curated list — both sides live, never stale. |
 
 `include_catalog` and `filter` apply to `source="pollinations"` (`catalog_extras`); `filter` has no effect on any other source. `limit` applies to every source except `curated`.
@@ -261,35 +261,33 @@ Active profiles are injected as system context every turn and act **indirectly**
 
 ## Curated Models (HF)
 
-| Model ID | Role | Access |
+The curated list is a deliberate counterweight to the live catalog: **five models per
+provider**, each proven (real usage / verified providers), current, stable (healthy, no
+outage) and selected for a stated reason. Every curated row carries `curation_note` in
+`list_models` — quality anchors plus ungated/permissive options for artistic freedom.
+Legacy bases (SDXL/SD3.5), strict-filter edit models (kontext/seedream) and unproven 2026
+arrivals stay in the live lists; they are not hand-picked recommendations.
+
+| Model ID | Role / reason | Access |
 |---|---|---|
-| `black-forest-labs/FLUX.1-dev` | Default T2I: quality + prompt adherence (12B) | pro (license) |
-| `black-forest-labs/FLUX.1-schnell` | Fast + Apache 2.0 | free |
-| `krea/Krea-2-Turbo` | Photorealism specialist | free |
-| `black-forest-labs/FLUX.1-Krea-dev` | Fashion-tuned FLUX — first choice for editorial/glamour | pro (license) |
-| `Qwen/Qwen-Image-2512` | Allround + text rendering, Apache 2.0 (20B) | free |
-| `stabilityai/stable-diffusion-xl-base-1.0` | Largest LoRA ecosystem, permissive base (OpenRAIL) | free |
-| `stabilityai/stable-diffusion-3.5-large` | Stylized alternative base | pro (gated) |
-| `Tongyi-MAI/Z-Image-Turbo` | Fast iteration, Apache 2.0 | free |
-| `black-forest-labs/FLUX.2-dev` | **Edit default**: instruction-based I2I, 32B (fal/replicate verified) | pro (license) |
-| `black-forest-labs/FLUX.1-Kontext-dev` | Edit alternative: instruction-based I2I (fal/replicate/wavespeed verified) | pro (license) |
-| `Qwen/Qwen-Image-Edit` | Precise edits, Apache 2.0 | free |
+| `black-forest-labs/FLUX.1-dev` | Default T2I: quality, ~16k likes, fal-ai + wavespeed, 42k LoRAs (license needed) | pro |
+| `black-forest-labs/FLUX.2-dev` | **Edit default**: 32B I2I, fal-ai + wavespeed, 2026-11 (license needed) | pro |
+| `Qwen/Qwen-Image-2512` | Ungated Apache 2.0, text rendering, fal-ai + wavespeed | free |
+| `Tongyi-MAI/Z-Image-Turbo` | Ungated Apache 2.0, fast iteration, 2026-01, fal-ai + wavespeed | free |
+| `Qwen/Qwen-Image-Edit` | Ungated Apache 2.0 edit alternative, I2I verified | free |
 
 **Pollinations models** (via `list_models source="pollinations"`, requires API key):
 
-Seven curated picks, each with its own role — cheapest per role rather than "everything":
+Five curated picks — proof of use and permissive filters, not superlatives:
 
-| Model | Alias | Access | ~Cost/image | Role |
+| Model | Alias | Access | ~Cost/image | Role / reason |
 |---|---|---|---|---|
-| `black-forest-labs/flux.1-schnell` | `flux` | free | 0.002 | T2I default, most used of all models |
-| `black-forest-labs/flux.1-kontext-pro` | `kontext` | free | 0.03 | most precise `image_edit`, 1 ref, **strict filter** |
-| `x-ai/grok-imagine-image-2.0` | `grok-imagine-image-2.0` | paid | 0.04–0.08 (je nach `quality`/size) | edit default, few filters, 3 refs, `quality` param |
-| `black-forest-labs/flux.2-klein-4b` | `klein`, `flux-klein` | free | 0.005 | cheapest multi-reference, 10 refs |
-| `openai/gpt-image-2` | `gpt-image-2` | paid | token-based | most capable, 16 refs, best prompt adherence |
-| `bytedance/seedream-5.0-lite` | `seedream5` | paid | 0.035 | high-res from 1920², 14 refs, **strict filter** |
-| `google/gemini-3-pro-image` | `nanobanana-pro` | paid | token-based | up to 4K, 14 refs, fine detail |
-
-Everything else (e.g. `black-forest-labs/flux.2-pro`, `ideogram-v4-turbo` for text-in-image, `qwen-image-3`, `alibaba/wan-2.7-image`, `z-image-turbo`) is **not** curated, but still reachable: `list_models source="pollinations"` returns the full live catalog under `catalog_extras` with `max_reference_images` and cost. The curated list stays short because the live one doesn't need manual upkeep.
+| `black-forest-labs/flux.1-schnell` | `flux` | free | 0.002 | T2I default, ~18.7k requests, no paid_only |
+| `x-ai/grok-imagine-image-2.0` | `grok-imagine-image-2.0` | paid | 0.04–0.08 (quality/size) | edit default, few filters (3 refs, quality) |
+| `black-forest-labs/flux.2-klein-4b` | `klein`, `flux-klein` | free | 0.005 | multi-ref, 10 refs, ~5.1k requests |
+| `openai/gpt-image-2` | `gpt-image-2` | paid | token-based | 16 refs, prompt fidelity, ~435 requests |
+| `google/gemini-3-pro-image` | `nanobanana-pro` | paid | token-based | 4K detail, 14 refs, ~74 requests |
+Everything else (e.g. `black-forest-labs/flux.2-pro`, `ideogram-v4-turbo` for text-in-image, `qwen-image-3`, `alibaba/wan-2.7-image`, `z-image-turbo`) is **not** curated, but still reachable: `list_models source="pollinations"` returns the full live catalog under `catalog_extras` with `max_reference_images` and cost. The curated five stay short on purpose: the live list needs no manual upkeep, and a small, explained selection is easier to reason about than a large one.
 
 **The FLUX.2 family is multi-image throughout** — all four variants edit several references at once, so the family covers a lot of ground even though only `klein` is curated (full IDs `black-forest-labs/flux.2-*`, short alias `flux-2-*`):
 

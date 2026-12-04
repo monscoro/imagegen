@@ -20,32 +20,30 @@ import { getCacheFile } from "./cachePaths";
  * - seed: nur als Query-Param von GET /image/{prompt} dokumentiert, NICHT im POST-Body.
  * - Der alte Host image.pollinations.ai ist deprecated und wird nicht mehr genutzt.
  *
- * Die kuratierte Liste unten ist bewusst kurz (7 Modelle). Jeder Eintrag hat eine
- * EIGENE Rolle — T2I-Standard, präzises 1-Bild-Edit, ungefiltertes Edit, günstiges
- * Multi-Referenz, maximale Multi-Image-Fähigkeit, Hochauflösend, 4K-Detail. Alles
- * Weitere im Live-Katalog: list_models source='pollinations' liefert die restlichen
- * Bildmodelle unter catalog_extras (inkl. max_reference_images), also ohne Pflege-
- * aufwand durch uns und ohne die Liste hier aufzublähen.
- *
- * Rollen der kuratierten Auswahl (Preise = pollen pro Bild, live geprüft):
- * - `black-forest-labs/flux.1-schnell`: T2I-Standard, ~0.002, kein paid_only, Default
- * - `black-forest-labs/flux.1-kontext-pro`: präziseste Edits, 1 Referenz, ~0.03, STRENGE Filter
- * - `x-ai/grok-imagine-image-2.0`: Default-Edit, wenige Filter, quality-Parameter, bis 3 Refs
- * - `black-forest-labs/flux.2-klein-4b`: günstigstes Multi-Referenz, ~0.005, 10 Refs, kein paid_only
- * - `openai/gpt-image-2`: 16 Referenzen, beste Prompt-Treue, token-basiert
- * - `bytedance/seedream-5.0-lite`: ab 1920x1920, 14 Refs, paid_only, STRENGE Filter
- * - `google/gemini-3-pro-image`: bis 4K, 14 Refs, token-basiert
+ * Kuratiert sind genau FUENF Modelle (Stand 12/2026): bewaehrt durch Requests,
+ * aktuell im Katalog, stabil (healthy, kein Ausfall) und mit je einer Begruendung
+ * in `curation_note`. Gegenpol zur Live-Liste — nicht deren Spiegel.
+ * Rollen (Preise = pollen, live geprueft):
+ * - `black-forest-labs/flux.1-schnell`: T2I-Default, ~0.002, 18.7k Requests, kein paid_only
+ * - `x-ai/grok-imagine-image-2.0`: Edit-Default, wenige Filter, 1K/2K, ~0.04-0.08 je quality
+ * - `black-forest-labs/flux.2-klein-4b`: Multi-Referenz, 10 Refs, ~0.005, 5.1k Requests
+ * - `openai/gpt-image-2`: Qualitaet/Prompt-Treue, 16 Refs, token-basiert
+ * - `google/gemini-3-pro-image`: 4K-Detail, 14 Refs, token-basiert
+ * Bewusst NICHT kuratiert: kontext-pro und seedream (STRENGE Filter — das Gegenteil
+ * von kuenstlerischer Freiheit), sowie noch unerprobte 2026er Modelle (27-167 Requests).
+ * Alle sind weiterhin ueber list_models source='pollinations' unter catalog_extras erreichbar.
  */
 export const POLLINATIONS_DEFAULT_MODEL = "black-forest-labs/flux.1-schnell";
 
 /**
- * Default-Edit-Modell für backend='pollinations' (POST /v1/images/edits).
- * bewusst NICHT restriktiv: kontext/seedream haben strenge Filter, die
- * Fashion-Editorial flaggen und Credits verbrennen (fehlgeschlagene Edits kosten).
- * grok-imagine-image-2.0: healthy, edit-fähig, wenige Filter, quality-Parameter,
- * bis zu 3 Referenzen, paid_only (API-Key nötig, ~0.04–0.08 pollen/Bild je nach quality/size).
- * Günstige Alternative für viele Referenzen: flux.2-klein-4b (~0.005, 10 Refs).
- * Präzise Alternative für komplexe Edit-Anweisungen: flux.1-kontext-pro.
+ * Default-Edit-Modell fǬr backend='pollinations' (POST /v1/images/edits).
+ * Bewusst gewaehlt wegen weniger Content-Filter: kontext/seedream flaggen
+ * Fashion-Editorial und verbrennen Credits (gefilterte Edits kosten trotzdem).
+ * Ehrlichkeit: der Katalog weist grok erst 3 Requests aus — der Default ist eine
+ * bewusste Freiheits-Wahl, keine durch Nutzung bewaehrte Modell-Empfehlung.
+ * grok-imagine-image-2.0: healthy, edit-faehig, quality-Parameter, bis 3 Refs,
+ * paid_only, ~0.04-0.08 pollen/Bild je nach quality/size.
+ * Guenstige Alternative fuer viele Referenzen: flux.2-klein-4b (~0.005, 10 Refs).
  *
  * Hinweis: xAI hat den alten Slug `x-ai/grok-imagine-image-quality` am 2.11.2026
  * retired; Pollinations hat ihn am 23.11.2026 entfernt (PR #20522). Der Nachfolger
@@ -57,93 +55,75 @@ export const POLLINATIONS_KNOWN_MODELS: ModelInfo[] = [
   {
     id: "black-forest-labs/flux.1-schnell",
     description:
-      "FLUX.1 Schnell — T2I-Standard, ~0.002 pollen/Bild (kein paid_only), mit Abstand am " +
-      "häufigsten genutzten Modell. Kein Bild-Input (kein image_edit). Alias: flux.",
+      "FLUX.1 Schnell — T2I-Default für schnelle Entwürfe: ~0.002 pollen/Bild, " +
+      "kein paid_only, 1–4 Steps. Kein Bild-Input. Alias: flux.",
     style: "photorealistic, artistic",
     speed: "fast",
     access: "free",
     source: "pollinations",
     cost: "~0.002 pollen",
-  },
-  {
-    id: "black-forest-labs/flux.1-kontext-pro",
-    description:
-      "FLUX.1 Kontext Pro — präzises image_edit mit EINER Referenz, 0.03 pollen/Bild: hält " +
-      "Pose, Komposition und Identität zuverlässig und folgt komplexen Edit-" +
-      "Anweisungen am genauesten. ACHTUNG: strenge Content-Filter, Fashion-Editorial " +
-      "mit intakten Details wird als Sexual_Prompt geflaggt — gefilterte Edits kosten " +
-      "trotdem. Verwirft weitere Referenzen still. Alias: kontext.",
-    style: "photorealistic, artistic, editing",
-    speed: "medium",
-    access: "free",
-    source: "pollinations",
-    cost: "~0.03 pollen",
+    curation_note:
+      "Am häufigsten genutztes T2I-Modell (~18.7k Requests), healthy, kein paid_only. " +
+      "Bewährt und günstig — der T2I-Anker der Fünf.",
   },
   {
     id: "x-ai/grok-imagine-image-2.0",
     description:
-      "Grok Imagine Image 2.0 — Default für image_edit und Nachfolger des entfernten " +
-      "Grok-Imagine-Quality: wenige Content-Filter (kein Flagging bei Fashion-Editorial), " +
-      "quality-Parameter wird unterstützt, bis zu 3 Referenzen, 1K/2K. " +
-      "paid_only: API-Key nötig. Alias: grok-imagine-image-2.0.",
+      "Grok Imagine Image 2.0 — Edit-Default mit wenigen Content-Filtern: 1K/2K, " +
+      "quality-Parameter, bis zu 3 Referenzen, paid_only. Alias: grok-imagine-image-2.0.",
     style: "photorealistic, cinematic, image-editing",
     speed: "medium",
     access: "pro",
     source: "pollinations",
     cost: "~0.04–0.08 pollen je nach quality/size (medium: ~0.08)",
+    curation_note:
+      "Kuenstlerische Freiheit: Fashion-Editorial wird nicht geflaggt (im Gegensatz zu " +
+      "kontext/seedream). healthy, 1K/2K mit quality-Staffel — aber erst 3 Requests, " +
+      "also bewusst gesetzt, nicht durch Nutzung bewährt.",
   },
   {
     id: "black-forest-labs/flux.2-klein-4b",
     description:
-      "FLUX.2 Klein 4B — mit Abstand günstigstes MULTI-Referenz-Modell: ~0.005 " +
-      "pollen/Bild (kein paid_only), bis 10 Referenzen. Teil der FLUX.2-Familie, in der ALLE " +
-      "Varianten Multi-Image können: pro (Qualität, 8), flex (Typografie, 10), " +
-      "max (Konsistenz, 8) — die Geschwister stehen in catalog_extras. " +
-      "Die Wahl für viele Bildvarianten.",
+      "FLUX.2 Klein 4B — Multi-Referenz-Arbeitspferd: ~0.005 pollen/Bild, kein " +
+      "paid_only, bis 10 Referenzen. Aliase: klein, flux-klein.",
     style: "photorealistic, artistic",
     speed: "fast",
     access: "free",
     source: "pollinations",
     cost: "~0.005 pollen",
+    curation_note:
+      "~5.1k Requests, healthy, aktuellste FLUX.2-Generation (2026-01), kein paid_only. " +
+      "Bewaehrte Wahl fuer kompositing und viele Varianten.",
   },
   {
     id: "openai/gpt-image-2",
     description:
-      "GPT Image 2 — höchste Multi-Image-Fähigkeit (bis 16 Referenzen) und beste " +
-      "Prompt-Treue, token-basiert abgerechnet. paid_only laut Live-Katalog " +
-      "(Zahlung in pollen). Für Edits mit vielen Referenzen oder kniffligen Anweisungen.",
+      "GPT Image 2 — höchste Prompt-Treue und bis 16 Referenzen, token-basiert " +
+      "abgerechnet, paid_only. Alias: gpt-image-2.",
     style: "photorealistic, detailed",
     speed: "medium",
     access: "pro",
     source: "pollinations",
     cost: "token-basiert",
-  },
-  {
-    id: "bytedance/seedream-5.0-lite",
-    description:
-      "Seedream 5.0 Lite — Hochauflösend ab 1920x1920, bis 14 Referenzen. " +
-      "ACHTUNG: sehr strenge Content-Filters, für ungefilterte Fashion-Edits " +
-      "grok-imagine-image-2.0 nehmen. Alias: seedream5.",
-    style: "photorealistic, high-res",
-    speed: "slow",
-    access: "pro",
-    source: "pollinations",
-    cost: "~0.035 pollen",
+    curation_note:
+      "~435 Requests, healthy, 16 Referenzen (Maximalwert) und starke Instruction-Folge. " +
+      "Qualitätsanker fuer komplexe Edits; neuere 2.5/2.6-Varianten bleiben in catalog_extras.",
   },
   {
     id: "google/gemini-3-pro-image",
     description:
       "Nano Banana Pro (Gemini 3 Pro Image) — Studioqualität bis 4K, bis 14 " +
-      "Referenzen, token-basiert. Stark bei feinen Details und kniffligen prompts. " +
-      "Alias: nanobanana-pro.",
+      "Referenzen, token-basiert, paid_only. Alias: nanobanana-pro.",
     style: "photorealistic, cinematic",
     speed: "slow",
     access: "pro",
     source: "pollinations",
     cost: "token-basiert",
+    curation_note:
+      "~74 Requests, healthy, 4K-Detail und 14 Referenzen — der Detail-/High-Res-Anker. " +
+      "Ohne strenge Filter-Erfahrung wie kontext/seedream.",
   },
 ];
-
 export function getPollinationsModels(): ModelInfo[] {
   return POLLINATIONS_KNOWN_MODELS;
 }
@@ -156,19 +136,17 @@ export function getPollinationsModels(): ModelInfo[] {
  */
 const POLLINATIONS_KNOWN_ALIASES: Record<string, string> = {
   flux: "black-forest-labs/flux.1-schnell",
-  kontext: "black-forest-labs/flux.1-kontext-pro",
-  seedream5: "bytedance/seedream-5.0-lite",
-  "nanobanana-pro": "google/gemini-3-pro-image",
+  "grok-imagine-image-2.0": "x-ai/grok-imagine-image-2.0",
   klein: "black-forest-labs/flux.2-klein-4b",
   "flux-klein": "black-forest-labs/flux.2-klein-4b",
   "gpt-image-2": "openai/gpt-image-2",
-  "grok-imagine-image-2.0": "x-ai/grok-imagine-image-2.0",
+  "nanobanana-pro": "google/gemini-3-pro-image",
 };
 
 /**
  * Kostenschaetzung aus der kuratierten Tabelle — synchron, ohne Katalogzugriff,
  * damit Render-Results sie immer tragen koennen. Preise sind pauschal pro Bild
- * (keine Groessenstaffel); unbekannte Modelle → undefined (dann list_models fragen).
+ * (keine Groessenstaffel); unbekannte Modelle --> undefined (dann list_models fragen).
  */
 export function getPollinationsKnownCost(modelId: string): string | undefined {
   const key = modelId.trim().toLowerCase();

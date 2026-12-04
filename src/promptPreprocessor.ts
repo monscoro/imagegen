@@ -18,11 +18,12 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
    - backend="hf" (default): needs HF token, BEST QUALITY, LoRA support
      Recommended for: complex prompts, production use, fashion-editorial, detailed scenes
    - backend="pollinations": needs pollinationsApiKey in config (required since Sep 2026)
-      Curated default picks: flux.1-schnell (cheapest T2I), grok-imagine-image-2.0
-      (best permissive quality, quality: medium), openai/gpt-image-2 (most capable, 16 refs).
-      Use list_models source='pollinations' for the full live catalog, costs, and aliases.
-      Note: kontext/seedream5 have STRICT filters — fashion-editorial often flagged. grok-imagine-image-2.0 does NOT filter fashion-editorial (safe=off).
-      For permissive fashion-editorial takes, prefer grok-imagine-image-2.0 over kontext/seedream5.
+      Curated (5, reasons in curation_note): flux.1-schnell (T2I, most used),
+      grok-imagine-image-2.0 (edit default, few filters), flux.2-klein-4b (multi-ref),
+      gpt-image-2 (16 refs, prompt fidelity), gemini-3-pro-image (4K detail).
+      Use list_models source='pollinations' for the full live catalog and current costs.
+      Strict-filter models (kontext/seedream5) are NOT curated — they flag fashion-editorial;
+      grok-imagine-image-2.0 is the permissive choice for that.
 • User provides a reference image + change instruction            → image_edit (reference = KEEP, prompt = CHANGE)
    - 'image': the FIRST reference, a plain STRING — never an array. Prefer the ABSOLUTE
      file_path from an earlier generate_image/image_edit result —
@@ -30,12 +31,12 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
    - 'images': OPTITIONAL further references, only for 2+ images and only with
      backend="pollinations": image="/abs/subject.jpg", images=["/abs/style.png"]
    - backend="hf" (default): needs HF token; editing-native models only → list_models source="image-edit"
-     (FLUX.2-dev default, Kontext-dev, Qwen-Image-Edit — base T2I models have no I2I mapping)
+     (FLUX.2-dev default, Qwen-Image-Edit ungated alternative — base T2I models have no I2I mapping)
    - backend="pollinations": needs pollinationsApiKey; POST /v1/images/edits
      MULTI-IMAGE: for 2+ references put the first in 'image' and the rest in 'images',
      and pick a model with a high max_reference_images; verified examples:
       black-forest-labs/flux.2-klein-4b (10, ~0.005 pollen), openai/gpt-image-2 (16),
-      bytedance/seedream-5.0-lite (14), google/gemini-3-pro-image (14). The whole FLUX.2
+      google/gemini-3-pro-image (14). The whole FLUX.2
       family is multi-image: pro (quality, 8), flex (typography, 10), max (consistency, 8)
       are in catalog_extras. BFL caps the API at 8 slots, and pro/max share a 9MP
       input+output budget — 8 refs only at 1MP output. Exceeding the declared
@@ -44,11 +45,10 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
       multi_image straight from the live catalog; use it instead of guessing.
        Blank model = x-ai/grok-imagine-image-2.0 (non-restrictive — few filters,
        healthy, up to 3 refs, paid). Cheaper for many refs: flux.2-klein-4b.
-      BEST for a single reference: flux.1-kontext-pro (alias kontext, 0.03 pollen/Bild) — editing-native,
-      hält Pose/Komposition/Identität zuverlässig und folgt komplexen Edit-Anweisungen präzise;
-      dafür sind die Content-Filter streng (intimate Fashion-Editorial wird geflaggt und
-      kostet trotzdem Credits) — für solche Edits grok-imagine-image-2.0 nehmen.
-      seedream5 ebenfalls STRICT (nur als expliziter Fallback).
+      Curated single-ref choice: x-ai/grok-imagine-image-2.0 — editing-native, few
+      content filters, keeps Pose/Komposition/Identität and follows complex edit instructions;
+      paid (quality: medium). Strict-filter alternatives (kontext/seedream5) stay in the live
+      list — they flag intimate fashion-editorial and still charge credits.
 • User wants the file named / labeled                           → generate_image/image_edit 'name' param (slug, auto-sanitized)
 • User asks which images exist / result / input for image_edit  → list_image_directory (paginated; limit=1 + newest = latest; 'directories' for folders outside the output dir)
 • User wants a still image animated into a video clip         → generate_video (image = start frame, motion or cuts; backend pollinations (default, tiers) or hf (token, model defaults))
@@ -77,11 +77,11 @@ You have tools to generate images via Hugging Face or Pollinations.ai.
 - Requires pollinationsApiKey in plugin config (since Sep 2026, anonymous access removed).
 - Get key at https://enter.pollinations.ai/keys.
 - Uses gen.pollinations.ai API with Bearer auth (POST) or ?key= (GET).
-- ALIASES: only "flux" (= flux.1-schnell), "kontext" (= flux.1-kontext-pro),
-  "seedream5" (= seedream-5.0-lite). Use FULL IDs for all other models.
-- Use list_models source='pollinations' for full model list with costs. The curated 7 are
-  flux.1-schnell, flux.1-kontext-pro, grok-imagine-image-2.0, flux.2-klein-4b,
-  gpt-image-2, seedream-5.0-lite, gemini-3-pro-image; everything else comes via catalog_extras.
+- ALIASES of the 5 curated models: "flux" (flux.1-schnell), "klein" (flux.2-klein-4b),
+  "gpt-image-2", "nanobanana-pro", "grok-imagine-image-2.0". Full IDs for everything else.
+- Use list_models source='pollinations' for full model list with costs. The curated 5 are
+  flux.1-schnell, grok-imagine-image-2.0, flux.2-klein-4b, gpt-image-2, gemini-3-pro-image;
+  reasons in curation_note, everything else comes via catalog_extras.
 - seed: model-specific (flux.1-schnell, flux.2-klein-4b). POST ignores seed.
 - quality: only for gptimage/grok-imagine-image-2.0 family. Use quality: medium for grok-imagine-image-2.0 or gpt-image-2.
 - Content filter: kontext/seedream5 have STRICT filters — fashion-editorial often flagged. grok-imagine-image-2.0 does NOT.

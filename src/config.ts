@@ -12,15 +12,15 @@ export const pluginConfigSchematics = createConfigSchematics()
     subtitle:
       "HuggingFace model ID for text-to-image generation. " +
       "Default: black-forest-labs/FLUX.1-dev (free via Inference Providers, good quality). " +
-      "Alternatives: FLUX.2-dev (32B, best quality, requires license), FLUX.1-schnell (fastest, free), " +
-      "stabilityai/stable-diffusion-xl-base-1.0. Use list_models tool to see all options.",
+      "Alternatives: Qwen/Qwen-Image-2512 (Apache 2.0, text rendering), Tongyi-MAI/Z-Image-Turbo " +
+      "(fast, Apache 2.0). Use list_models tool to see all options.",
   }, "black-forest-labs/FLUX.1-dev")
   .field("defaultEditModel", "string", {
     displayName: "Default Edit Model",
     subtitle:
       "HuggingFace model ID for image_edit (image-to-image). Must be an editing-native model: " +
-      "black-forest-labs/FLUX.2-dev (default) or alternatives black-forest-labs/FLUX.1-Kontext-dev, " +
-      "Qwen/Qwen-Image-Edit. Text-to-image base models (FLUX.1-dev, SDXL, Qwen-Image) do NOT work " +
+      "black-forest-labs/FLUX.2-dev (default) or alternative Qwen/Qwen-Image-Edit (Apache 2.0). " +
+      "Text-to-image base models (FLUX.1-dev, Qwen-Image) do NOT work " +
       "for editing. Use list_models with source='image-edit' to see suitable models.",
   }, "black-forest-labs/FLUX.2-dev")
   .field("pollinationsApiKey", "string", {

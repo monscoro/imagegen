@@ -1,13 +1,24 @@
 import { type ModelInfo } from "./types";
 
+/**
+ * Bewaehrte, aktuelle und stabile Gegenauswahl zur Live-Liste: genau FUENF
+ * Modelle pro Provider (Stand 12/2026, live gegen HF-API und Plugin-Katalog
+ * geprueft). Aufnahmekriterien: Repo existiert, >=1 Provider mit status=live,
+ * keine down-Health, und eine Rolle, die die Live-Liste nicht sofort sichtbar
+ * macht. `curation_note` nennt den Grund — die Auswahl ist begruendet, kein
+ * Superlativ.
+ *
+ * HF: zwei konfigurierte Defaults (Qualitaet) + drei Apache-2.0-Modelle ohne
+ * Gate (kuenstlerische Freiheit, kommerziell nutzbar). Modellklassen ohne
+ * eigene Rolle (Legacy-SDXL, SD3.5, reine Turbo-/Krea-Varianten) liegen
+ * weiterhin in den Live-Listen — die Kuratierung ist bewusst klein.
+ */
 export const CURATED_MODELS: ModelInfo[] = [
   {
     id: "black-forest-labs/FLUX.1-dev",
     description:
-      "FLUX.1 Dev — Cutting-edge Qualität, exzellentes Prompt-Following. " +
-      "12B Parameter. Zweitbestes FLUX-Modell nach FLUX.1-pro. " +
-      "Guidance Distillation für bessere Effizienz. " +
-      "Non-Commercial License.",
+      "FLUX.1 Dev — T2I-Default für Qualität und Prompt-Treue (12B, Guidance Distillation). " +
+      "fal-ai + wavespeed live, große LoRA-Basis; Non-Commercial-Lizenz braucht Freischaltung.",
     style: "photorealistic, artistic",
     speed: "medium",
     access: "pro",
@@ -15,138 +26,68 @@ export const CURATED_MODELS: ModelInfo[] = [
     parameters: "12B",
     license: "Non-Commercial",
     compatible_loras_count: 42672,
-  },
-  {
-    id: "black-forest-labs/FLUX.1-schnell",
-    description:
-      "FLUX.1 Schnell — Extrem schnell (1-4 Steps) durch Latent Adversarial Diffusion Distillation. " +
-      "12B Parameter. Apache 2.0 = kommerziell nutzbar. " +
-      "Überraschend gute Qualität für die Geschwindigkeit.",
-    style: "photorealistic, artistic",
-    speed: "fast",
-    access: "free",
-    source: "curated",
-    parameters: "12B",
-    license: "Apache 2.0",
-    compatible_loras_count: 280,
-  },
-  {
-    id: "krea/Krea-2-Turbo",
-    description:
-      "Krea 2 Turbo — Speziell für realistische Bilder optimiert. " +
-      "13B Parameter. Hervorragende Texturen und natürliche Darstellung. " +
-      "Nur 8 Steps für schnelle Generierung.",
-    style: "photorealistic",
-    speed: "medium",
-    access: "free",
-    source: "curated",
-    parameters: "13B",
-    license: "Krea 2 Community",
-    compatible_loras_count: 1505,
-  },
-  {
-    id: "Qwen/Qwen-Image-2512",
-    description:
-      "Qwen-Image-2512 — Neuere Version von Qwen-Image. 20B Parameter. Exzellente Textdarstellung, " +
-      "präzise Bildbearbeitung, multimodales Verständnis. " +
-      "Starke Allround-Qualität mit Apache 2.0 Lizenz.",
-    style: "photorealistic, artistic, text-rendering",
-    speed: "medium",
-    access: "free",
-    source: "curated",
-    parameters: "20B",
-    license: "Apache 2.0",
-  },
-  {
-    id: "stabilityai/stable-diffusion-xl-base-1.0",
-    description:
-      "SDXL — Bewährtes Ökosystem mit 9.600+ Adapters/LoRAs. " +
-      "3B Parameter. Ressourcenschonend, breite Community-Unterstützung. " +
-      "Ideal für Einstieg und Experimente.",
-    style: "photorealistic, artistic, illustration",
-    speed: "medium",
-    access: "free",
-    source: "curated",
-    parameters: "3B",
-    license: "OpenRAIL++",
-    compatible_loras_count: 9694,
-  },
-  {
-    id: "black-forest-labs/FLUX.1-Krea-dev",
-    description:
-      "FLUX.1-Krea-dev — FLUX.1-dev mit Fashion-Tuning (BFL × Krea). " +
-      "Stärke bei Editorial-Looks: Stoff, Haut, Glamour-Licht. " +
-      "Erste Wahl für dark-fashion-editorial, power-spice und Fetish-Glamour-Hommagen " +
-      "(Suzan-Randall-Ästhetik: Latex, Pin-up, Bondage-Couture). Non-Commercial, Freischaltung nötig.",
-    style: "fashion-editorial, photorealistic, glamour",
-    speed: "medium",
-    access: "pro",
-    source: "curated",
-    parameters: "12B",
-    license: "Non-Commercial",
-  },
-  {
-    id: "stabilityai/stable-diffusion-3.5-large",
-    description:
-      "SD3.5-Large — 8B Parameter. Alternative Basis mit eigenem Stil-Repertoire. " +
-      "Interessant für stilisierte Pin-up- und Anime-Crossover-Looks via LoRAs " +
-      "(nächste HF-nahbare Route Richtung Pony-Hommage). Gated — Freischaltung nötig.",
-    style: "artistic, illustration, stylized",
-    speed: "medium",
-    access: "pro",
-    source: "curated",
-    parameters: "8B",
-    license: "Stability Community",
+    curation_note:
+      "Konfigurierter T2I-Default: ~16k Likes, zwei live-Provider, 42k LoRAs. " +
+      "Bewährt und stabil — Qualitätsanker der Liste; Lizenz einmal akzeptieren.",
   },
   {
     id: "black-forest-labs/FLUX.2-dev",
     description:
-      "FLUX.2-dev — Modernes Edit-Flaggschiff: instruction-based image-to-image " +
-      "(32B, Nachfolger von FLUX.1-Kontext). fal-ai/replicate. " +
-      "Default für image_edit; Basis-T2I-Modelle haben kein I2I-Mapping. Freischaltung nötig.",
+      "FLUX.2-dev — Edit-Flaggschiff: instruction-based image-to-image, 32B. " +
+      "Konfigurierter Default für image_edit; Freischaltung nötig.",
     style: "image-editing, photorealistic",
     speed: "medium",
     access: "pro",
     source: "curated",
     parameters: "32B",
     license: "Non-Commercial",
+    curation_note:
+      "Konfigurierter Edit-Default: I2I-Mapping per HF-API verifiziert, fal-ai + wavespeed " +
+      "live, ~2.6k Likes, 2026-11 aktualisiert. Aktueller Qualitätsanker beim Editieren.",
   },
   {
-    id: "black-forest-labs/FLUX.1-Kontext-dev",
+    id: "Qwen/Qwen-Image-2512",
     description:
-      "FLUX.1-Kontext-dev — Bewährtes Edit-Modell (Alternative zu FLUX.2-dev): " +
-      "instruction-based image-to-image (Pose behalten, Outfit/Licht tauschen). " +
-      "fal-ai/replicate/wavespeed. Basis-T2I-Modelle haben kein I2I-Mapping. Freischaltung nötig.",
-    style: "image-editing, photorealistic",
+      "Qwen-Image-2512 — 20B, starke Textdarstellung und multimodales Verständnis. " +
+      "Apache 2.0: kein Gate, kommerziell nutzbar.",
+    style: "photorealistic, artistic, text-rendering",
     speed: "medium",
-    access: "pro",
+    access: "free",
     source: "curated",
-    parameters: "12B",
-    license: "Non-Commercial",
+    parameters: "20B",
+    license: "Apache 2.0",
+    curation_note:
+      "Freiheits-Anker: Apache 2.0 ohne Gate, fal-ai + wavespeed live. Aktuellste " +
+      "Qwen-Image auf HF mit Live-Providern (kein Qwen-Image-2 dort verfügbar).",
+  },
+  {
+    id: "Tongyi-MAI/Z-Image-Turbo",
+    description:
+      "Z-Image-Turbo — schnelle Turbo-Variante für iterative Sessions: viele Posen- und " +
+      "Styling-Varianten in kurzer Zeit. Apache 2.0.",
+    style: "photorealistic, artistic",
+    speed: "fast",
+    access: "free",
+    source: "curated",
+    license: "Apache 2.0",
+    curation_note:
+      "Freiheit + Tempo: Apache 2.0 ohne Gate, fal-ai + wavespeed live, ~5.4k Likes, " +
+      "Repo 2026-01 aktualisiert. Schnelle Iteration ohne Lizenzbremse.",
   },
   {
     id: "Qwen/Qwen-Image-Edit",
     description:
-      "Qwen-Image-Edit — Präzise Bildbearbeitung (Apache 2.0). Alternative " +
-      "zu FLUX.2-dev für image_edit. fal-ai/replicate/wavespeed.",
+      "Qwen-Image-Edit — präzise Bildbearbeitung, 20B, Apache 2.0. " +
+      "Lizenzfreie Alternative zu FLUX.2-dev.",
     style: "image-editing, photorealistic",
     speed: "medium",
     access: "free",
     source: "curated",
     parameters: "20B",
     license: "Apache 2.0",
-  },
-  {
-    id: "Tongyi-MAI/Z-Image-Turbo",
-    description:
-      "Z-Image-Turbo — Schnelle Turbo-Variante, Apache 2.0 (kommerziell nutzbar). " +
-      "Gute Wahl für iterative Sessions: viele Takes in kurzer Zeit, " +
-      "z.B. Posen- und Styling-Varianten für dark-fashion/power-spice durchprobieren.",
-    style: "photorealistic, artistic",
-    speed: "fast",
-    access: "free",
-    source: "curated",
-    license: "Apache 2.0",
+    curation_note:
+      "Edit-Freiheit: einziger ungated Edit-Anker, Apache 2.0, fal-ai + wavespeed live, " +
+      "~2.6k Likes, I2I verifiziert. Für Benutzer ohne FLUX-Lizenz.",
   },
 ];
 
@@ -156,7 +97,6 @@ export const CURATED_MODELS: ModelInfo[] = [
  */
 export const EDIT_MODEL_IDS: readonly string[] = [
   "black-forest-labs/FLUX.2-dev",
-  "black-forest-labs/FLUX.1-Kontext-dev",
   "Qwen/Qwen-Image-Edit",
 ];
 

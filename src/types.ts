@@ -55,6 +55,13 @@ export interface ModelInfo {
    * Pflicht) — ein text-to-video-Modell taugt dort nicht.
    */
   video_task?: "text-to-video" | "image-to-video";
+  /**
+   * Nur bei den bewusst kuratierten Zeilen: WARUM das Modell in der
+   * Stabil-Auswahl steht (Rolle, Provider-/Nutzungsnachweis, Lizenz, Zweck).
+   * Die Live-Listen fuellen das Feld nicht — dort gelten die aktuellen
+   * Katalogdaten statt einer handbegruendeten Auswahl.
+   */
+  curation_note?: string;
 }
 
 export interface ModelListResult {

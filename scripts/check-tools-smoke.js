@@ -101,6 +101,20 @@ const ctl = {
   check("list_models erklaert video_task", modelsText.includes("video_task"));
   check("list_models erklaert die Preisstaffel", modelsText.includes("pollen/s"));
 
+  // Kuratierung: bewusst genau 5 Modelle pro Provider, jede Zeile mit
+  // Begruendung (curation_note) — Gegenpol zur Live-Liste.
+  const curatedCtx = { status: () => {}, warn: () => {}, signal: { aborted: false }, callId: "curated-probe" };
+  const hfCurated = JSON.parse(await models.implementation(
+    { source: "curated", provider: "", limit: 20, include_loras: false, include_catalog: false, filter: "" }, curatedCtx));
+  check("HF-Kuratliste: 5 Modelle, alle mit curation_note",
+    hfCurated.models.length === 5 && hfCurated.models.every((m) => typeof m.curation_note === "string" && m.curation_note.length > 20),
+    JSON.stringify(hfCurated.models.map((m) => m.id)));
+  const polliCurated = JSON.parse(await models.implementation(
+    { source: "pollinations", provider: "", limit: 20, include_loras: false, include_catalog: false, filter: "" }, curatedCtx));
+  check("Pollinations-Kuratliste: 5 Modelle, alle mit curation_note",
+    polliCurated.models.length === 5 && polliCurated.models.every((m) => typeof m.curation_note === "string" && m.curation_note.length > 20),
+    JSON.stringify(polliCurated.models.map((m) => m.id)));
+
   const edit = byName.get("image_edit");
   const editText = JSON.stringify(edit?.description ?? "");
   check("image_edit nennt den aktuellen Edit-Default",

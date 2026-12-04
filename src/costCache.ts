@@ -25,15 +25,9 @@ export interface CostEntry {
 
 const HF_COSTS: Record<string, CostEntry> = {
   "black-forest-labs/FLUX.1-dev": { cost: "free (license needed)" },
-  "black-forest-labs/FLUX.1-schnell": { cost: "free" },
-  "black-forest-labs/FLUX.1-Krea-dev": { cost: "free (license needed)" },
-  "krea/Krea-2-Turbo": { cost: "free" },
-  "Qwen/Qwen-Image-2512": { cost: "free" },
-  "stabilityai/stable-diffusion-xl-base-1.0": { cost: "free" },
-  "stabilityai/stable-diffusion-3.5-large": { cost: "free (gated)" },
-  "Tongyi-MAI/Z-Image-Turbo": { cost: "free" },
   "black-forest-labs/FLUX.2-dev": { cost: "free (license needed)" },
-  "black-forest-labs/FLUX.1-Kontext-dev": { cost: "free (license needed)" },
+  "Qwen/Qwen-Image-2512": { cost: "free" },
+  "Tongyi-MAI/Z-Image-Turbo": { cost: "free" },
   "Qwen/Qwen-Image-Edit": { cost: "free" },
 };
 

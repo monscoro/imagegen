@@ -812,8 +812,9 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
 
         MODEL IDS for pollinations backend:
         • Use FULL canonical IDs (e.g. "black-forest-labs/flux.1-schnell").
-        • Valid short aliases: "flux" (= flux.1-schnell), "kontext" (= flux.1-kontext-pro),
-          "seedream5" (= seedream-5.0-lite). ALL OTHER IDs MUST BE FULL FORM.
+        • Valid short aliases of the 5 curated models: "flux" (flux.1-schnell), "klein"
+          (flux.2-klein-4b), "gpt-image-2", "nanobanana-pro", "grok-imagine-image-2.0".
+          ALL OTHER IDs MUST BE FULL FORM (or come from list_models).
         • Blank model_id defaults to "black-forest-labs/flux.1-schnell".
 
         PARAMETERS:
@@ -827,7 +828,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
 
         COST vs CAPABILITY (plan before rendering — every call bills):
         • Pollinations image prices are FLAT per image (flux ~0.002, klein ~0.005,
-          kontext ~0.03, seedream ~0.035, grok-2.0 0.04-0.08 pollen je nach quality/size; gpt-image-2/gemini
+          grok-2.0 0.04-0.08 pollen je nach quality/size; gpt-image-2/gemini
           token-based). Smaller sizes do NOT save money. Live costs: list_models.
         • Cheap models fail complex scenes: flux.1-schnell is for simple/fast drafts,
           NOT for multi-figure choreography, fine hands, or dense fashion-editorial —
@@ -850,7 +851,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         model_id: z.string().default("").describe(
           "Model override. For backend='hf': HuggingFace model ID (e.g. 'stabilityai/stable-diffusion-xl-base-1.0'), " +
           "blank = default from plugin config. For backend='pollinations': full Pollinations model ID " +
-          "(e.g. 'black-forest-labs/flux.1-schnell', 'black-forest-labs/flux.1-kontext-pro'), " +
+          "(e.g. 'black-forest-labs/flux.1-schnell', 'black-forest-labs/flux.2-klein-4b'), " +
           "blank = 'black-forest-labs/flux.1-schnell'."
         ),
         backend: z.enum(["hf", "pollinations"]).default("hf").describe(
@@ -1107,14 +1108,13 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         • backend='pollinations': needs pollinationsApiKey. Blank model_id =
           "x-ai/grok-imagine-image-2.0" (successor of the removed Grok Imagine Quality:
           few filters, the safe pick for intimate fashion-editorial, up to 3 references,
-          paid). For a single reference "black-forest-labs/flux.1-kontext-pro"
-          (alias kontext) is more precise, but its content filter is strict — it flags
-          intimate editorial edits and still charges credits. Browse with
+          paid). It is also the curated choice for a single reference: strict-filter
+          alternatives (kontext/seedream) stay in the live list and flag editorial. Browse with
           list_models source='pollinations'.
 
         MULTI-REFERENCE MODEL LIMITS
         Verified to combine several references: klein (10), gpt-image-2 (16),
-        seedream5 (14), nanobanana-pro (14) — or their full IDs. flux.1-kontext-pro
+        nanobanana-pro (14) — or their full IDs. flux.1-kontext-pro
         really drops image 2.
         A mismatch only produces a warning in notes, never a hard error — the catalog
         limit is advisory.
@@ -1153,10 +1153,9 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "Model override. backend='hf': editing-native HF ID, blank = defaultEditModel " +
           "('black-forest-labs/FLUX.2-dev'); see list_models source='image-edit'. " +
           "backend='pollinations': full ID or alias, blank = 'x-ai/grok-imagine-image-2.0' " +
-          "(few filters, up to 3 references, default). 'black-forest-labs/flux.1-kontext-pro' " +
-          "(alias kontext) is the precise choice for a single reference (it drops further references). " +
+          "(few filters, up to 3 references, default; also the curated single-ref pick). " +
           "For 2+ references use a multi-image model: klein (10), gpt-image-2 (16), " +
-          "seedream5 (14), nanobanana-pro (14)."
+          "nanobanana-pro (14)."
         ),
         provider: z.string().default("auto").describe(
           "HF inference sub-provider. Default auto resolves via the model's own " +
@@ -1230,7 +1229,6 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         MODELS THAT COMBINE SEVERAL REFERENCES (max_reference_images):
         • klein — 10 refs, cheapest, good for mass edits and compositing.
         • gpt-image-2 — 16 refs, highest count.
-        • seedream5 (bytedance/seedream-5.0-lite) — 14 refs.
         • nanobanana-pro — 14 refs.
         Verified by actual multi-image calls, not by catalog claims. Avoid
         flux.1-kontext-pro here: it silently drops image 2. The catalog limit is advisory
@@ -1264,10 +1262,10 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           "Model override — always wins over auto_model. Blank + auto_model on (default) = " +
           "automatic pick by reference count. Blank + auto_model off = configured Pollinations " +
           "edit default. Pick a model whose max_reference_images covers your image count: " +
-          "klein (10, cheapest), gpt-image-2 (16), seedream5 (14), nanobanana-pro (14). " +
+          "klein (10, cheapest), gpt-image-2 (16), nanobanana-pro (14). " +
           "Do NOT use flux.1-kontext-pro for 2+ images - it drops image 2 silently. " +
           "Full IDs or the row's alias from list_models source='pollinations' " +
-          "(flux, kontext, seedream5, klein, gpt-image-2)."
+          "(flux, klein, gpt-image-2, nanobanana-pro, grok-imagine-image-2.0)."
         ),
         auto_model: z.boolean().default(true).describe(
           "Automatic model selection by reference count (only when model_id is blank): " +
@@ -1810,7 +1808,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         Browse text-to-image models per backend.
 
         Sources (parameter 'source') — which catalog to list:
-        - "curated" (default): expert-verified HuggingFace IDs for generate_image backend='hf',
+        - "curated" (default): 5 curated HuggingFace IDs (bewährt/aktuell/stabil; Grund in curation_note) for generate_image backend='hf',
           with descriptions and LoRA compatibility info.
         - "image-edit": every HuggingFace model whose pipeline_tag is image-to-image and
           that an inference provider currently serves (12h catalog cache, ~110 models),
@@ -1833,8 +1831,8 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           (e.g. 480p/720p/1080p pollen/s); "provider-billed" means the catalog has no fixed
           pollen/s for that model. No curated list — both sides are live and therefore current.
         - "pollinations": Pollinations.ai models (requires pollinationsApiKey in config).
-          ALIASES: only "flux" (= flux.1-schnell), "kontext" (= flux.1-kontext-pro),
-          "seedream5" (= seedream-5.0-lite). Use FULL IDs for all other models.
+          ALIASES of the 5 curated models: "flux", "klein", "gpt-image-2",
+          "nanobanana-pro", "grok-imagine-image-2.0". Use FULL IDs for all other models.
 
         MULTI-IMAGE (image_edit): every entry carries image_edit (can it edit at all),
         max_reference_images (recommended count) and multi_image (short label).
@@ -1843,7 +1841,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           (e.g. kontext = "single (1) — verwirft weitere Referenzen still").
         - source="image-edit": HuggingFace only ever gets ONE reference here.
         Verified multi-reference Pollinations models: klein (10), gpt-image-2 (16),
-        seedream5 (14), nanobanana-pro (14).
+        nanobanana-pro (14).
 
         HUGGINGFACE ROWS carry live catalog data, cached 12h on disk:
         - hf_providers: the inference providers currently serving it (status "live").
@@ -1894,7 +1892,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
       parameters: {
         source: z.enum(["curated", "provider", "trending", "downloads", "pollinations", "image-edit", "video"])
           .default("curated")
-          .describe("Which catalog to list. Default: curated (expert-verified HuggingFace IDs for backend='hf'). Use 'image-edit' for image_edit models, 'video' for generate_video models (Pollinations live rows first, then HF live rows)."),
+          .describe("Which catalog to list. Default: curated (5 curated HuggingFace IDs (bewährt/aktuell/stabil; Grund in curation_note) for backend='hf'). Use 'image-edit' for image_edit models, 'video' for generate_video models (Pollinations live rows first, then HF live rows)."),
         provider: z.string()
           .default("")
           .describe(
@@ -2084,7 +2082,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         if (isPollinations && !capabilityMap) {
           referenceNote =
             "max_reference_images/multi_image fehlen: /image/models nicht erreichbar. " +
-            "Für 2+ Referenzen empirisch geprüft: klein (10), gpt-image-2 (16), seedream5 (14), nanobanana-pro (14).";
+            "Für 2+ Referenzen empirisch geprüft: klein (10), gpt-image-2 (16), nanobanana-pro (14).";
         }
         const catalogExtras =
           isPollinations && include_catalog && capabilityMap
@@ -2248,10 +2246,10 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           note: loraTruncated
             ? `LoRA lookup capped to first ${LORA_CAP} models to avoid API flood. Use list_loras with base_model for others.`
             : source === "curated"
-              ? "Expert-verified HuggingFace IDs for generate_image backend='hf'. Use list_loras with base_model to find compatible LoRAs."
+              ? "5 curated HuggingFace IDs (bewährt/aktuell/stabil, Grund in curation_note) for generate_image backend='hf'. Use list_loras with base_model to find compatible LoRAs."
               : source === "pollinations"
                 ? "Pollinations IDs for generate_image or image_edit with backend='pollinations' (requires pollinationsApiKey). " +
-                  "Canonical IDs preferred; the catalog's short aliases work too (flux, kontext, seedream5, klein, " +
+                  "Canonical IDs preferred; the catalog's short aliases work too (flux, klein, " +
                   "gpt-image-2, grok-imagine-image-2.0, nanobanana-pro) - each row lists its own aliases. " +
                   "Each model's 'cost' comes from the same /image/models catalog (12h cache on disk), not a second request. " +
                   "For image_edit pick by 'multi_image'/'max_reference_images'; the catalog value is advisory. " +
