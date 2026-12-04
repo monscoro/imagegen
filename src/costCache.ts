@@ -79,6 +79,35 @@ export function getHfCosts(): Record<string, CostEntry> {
   return { ...HF_COSTS };
 }
 
+/**
+ * Preis fuer EINEN konkreten Pollinations-Aufruf — auch fuer Modelle, die
+ * nicht in der kuratierten Tabelle stehen.
+ *
+ * Die kuratierten Modelle bekommen ihren Preis ohne Katalogzugriff
+ * (getPollinationsKnownCost). Alles andere — und genau das waehlt das LLM
+ * aus den catalog_extras — hat nur im Live-Katalog einen Preis. Ohne diese
+ * Lookup blieb estimated_cost bei diesen Modellen leer, obwohl list_models
+ * den Preis zeigt.
+ *
+ * Alias-Eingaben loesen ueber die Capability-Map auf (sie enthaelt Aliase
+ * als zusaetzliche Keys). Gibt undefined zurueck, wenn der Katalog nicht
+ * erreichbar ist oder das Modell keinen Bild-Preis hat.
+ */
+export async function getPollinationsCostFor(modelId: string): Promise<string | undefined> {
+  try {
+    const capabilities = await getPollinationsModelCapabilities();
+    const entry = capabilities.get(modelId.trim().toLowerCase());
+    if (!entry) return undefined;
+    const raw = entry.pricing?.completionImageTokens;
+    const cost = typeof raw === "number" ? raw : parseFloat(String(raw ?? ""));
+    if (!Number.isFinite(cost)) return undefined;
+    return formatCost(cost);
+  } catch {
+    // Katalog nicht erreichbar — der Aufrufer meldet dann ehrlich "unknown".
+    return undefined;
+  }
+}
+
 export async function getPollinationsCostMap(): Promise<Record<string, CostEntry>> {
   return pollinationsCosts();
 }

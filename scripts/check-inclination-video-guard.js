@@ -119,7 +119,9 @@ check(
 // 7. Kostentransparenz: Results tragen estimated_cost, Planung kennt flat pricing.
 check(
   "Results tragen estimated_cost (image + video)",
-  tp.includes("estimated_cost: estimateImageCost") && tp.includes("clip(s)")
+  tp.includes("estimated_cost:") &&
+    tp.includes("estimateImageCost(") &&
+    tp.includes("clip(s)")
 );
 // Abgerechnet wird, was gerendert wurde — nicht, was angefordert wurde.
 // Ein Fehlschlag faellt beim Provider aus und darf nicht in die Kalkulation.

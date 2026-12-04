@@ -89,7 +89,7 @@ import {
   type PollinationsEditModelCapabilities,
   type PollinationsVideoModelCapabilities,
 } from "./pollinations";
-import { getHfCosts, getPollinationsCostMap, getCatalogState } from "./costCache";
+import { getHfCosts, getPollinationsCostMap, getPollinationsCostFor, getCatalogState } from "./costCache";
 import {
   resolveVideoTarget,
   uploadStillToPollinations,
@@ -223,13 +223,18 @@ function facetSummary(records: readonly { aspect: string }[]): string {
 
 /**
  * Kostenschaetzung fuer Render-Results (Planungshilfe fuer die Tool-LLM).
- * Pollinations-Bildpreise sind pauschal pro Bild (keine Groessenstaffel) aus der
- * kuratierten Tabelle; HF laeuft ueber Provider-Credits. Meldet ehrlich "unknown"
- * statt zu raten — dann list_models fragen.
+ * Pollinations-Bildpreise sind pauschal pro Bild (keine Groessenstaffel):
+ * kuratierte Modelle aus der statischen Tabelle (ohne I/O), alle uebrigen
+ * aus dem Live-Katalog (12h-Platten-Cache, dieselbe Quelle wie list_models).
+ * HF laeuft ueber Provider-Credits. Meldet ehrlich "unknown" statt zu raten.
  */
-function estimateImageCost(backend: string, modelToUse: string): string {
+async function estimateImageCost(backend: string, modelToUse: string): Promise<string> {
   if (backend === "pollinations") {
-    return getPollinationsKnownCost(modelToUse) ?? "unknown — see list_models source='pollinations'";
+    const curated = getPollinationsKnownCost(modelToUse);
+    if (curated) return curated;
+    const live = await getPollinationsCostFor(modelToUse);
+    if (live) return live;
+    return "unknown — see list_models source='pollinations'";
   }
   return getHfCosts()[modelToUse]?.cost ?? "provider credit (HF, see list_models)";
 }
@@ -714,7 +719,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           output_dir: outputDir,
           backend: usePollinations ? "pollinations" : "hf",
           model_used: modelToUse,
-          estimated_cost: estimateImageCost(usePollinations ? "pollinations" : "hf", modelToUse),
+          estimated_cost: await estimateImageCost(usePollinations ? "pollinations" : "hf", modelToUse),
           input_image: imageInputs.length === 1 ? imageInputs[0] : imageInputs,
           input_image_count: imageInputs.length,
           input_source: primaryInput.source,
@@ -997,7 +1002,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             output_dir: outputDir,
             backend: usePollinations ? "pollinations" : "hf",
             model_used: modelToUse,
-            estimated_cost: estimateImageCost(usePollinations ? "pollinations" : "hf", modelToUse),
+            estimated_cost: await estimateImageCost(usePollinations ? "pollinations" : "hf", modelToUse),
             lora_used: cleanLora || null,
             lora_scale: cleanLora ? lora_scale : null,
             prompt,
