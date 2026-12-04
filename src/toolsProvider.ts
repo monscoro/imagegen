@@ -1938,7 +1938,13 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             try {
               hfVideo = await getHfVideoModels(limit, token || undefined);
             } catch {
-              // HF weg — Pollinations-Rows allein sind besser als tool_error.
+              // HF weg - Pollinations-Rows allein sind besser als tool_error.
+              // Unsichtbar darf der Ausfall aber nicht sein: eine Liste ohne
+              // die HF-Haelfte sieht vollstaendig aus (siehe incompleteTags).
+              hfVideo = {
+                rows: [],
+                incompleteTags: ["text-to-video", "image-to-video"],
+              };
             }
             models = [
               ...buildPollinationsVideoRows(await loadPollinationsVideoCapabilities()),
@@ -1948,8 +1954,11 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             // LLM aus der halben Liste, es gebe z.B. kein image-to-video-Modell.
             if (hfVideo.incompleteTags.length > 0) {
               videoIncompleteNote =
-                `HF video list incomplete — the ${hfVideo.incompleteTags.join(", ")} page(s) ` +
-                "failed to load, so models of that kind are missing from the HF half.";
+                hfVideo.incompleteTags.length >= 2
+                  ? "HF video list incomplete - the whole HF half failed to load, " +
+                    "so only Pollinations rows are listed."
+                  : `HF video list incomplete - the ${hfVideo.incompleteTags.join(", ")} page(s) ` +
+                    "failed to load, so models of that kind are missing from the HF half.";
             }
             break;
           }

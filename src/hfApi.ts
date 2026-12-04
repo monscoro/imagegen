@@ -662,8 +662,9 @@ export async function getHfVideoModels(
 
   const seen = new Map<string, HFModel>();
   // Pro Tag best-effort (wie fetchHfCatalog): faellt eine Seite aus, traegt
-  // die andere die Liste allein — nur beide tot werfen. Welche Seite fehlte,
-  // wird aber gemeldet: eine halbe Liste sieht sonst vollstaendig aus.
+  // die andere die Liste allein — nur beide tot lassen eine leere Liste
+  // zurueck. Welche Seite fehlte, wird gemeldet: eine halbe Liste sieht sonst
+  // vollstaendig aus.
   const failedTags: string[] = [];
   for (const tag of HF_VIDEO_TAGS) {
     try {
@@ -678,7 +679,18 @@ export async function getHfVideoModels(
     }
   }
   if (seen.size === 0) {
-    throw new Error("HF API error: both video tag pages failed.");
+    // Beide Seiten tot (oder leer): als unvollstaendige LEERE Liste melden,
+    // nicht werfen. Ein Wurf landete in list_models im stillen catch - die
+    // Antwort enthielt dann nur die Pollinations-Haelfte und sah vollstaendig
+    // aus, obwohl das genau der Fall ist, den incompleteTags absichern soll.
+    // Und ohne kurzen Cache haette jeder Aufruf waehrend des Ausfalls erneut
+    // 2 Requests und bis zu 60 s gekostet.
+    const empty: VideoModelList = {
+      rows: [],
+      incompleteTags: failedTags.length > 0 ? [...failedTags] : [...HF_VIDEO_TAGS],
+    };
+    setCachedVideoModels(limit, empty, EMPTY_RESULT_TTL_MS);
+    return empty;
   }
 
   // Katalog ZUERST (anders als bei den Bild-Listen): Video-Listen sind voll
