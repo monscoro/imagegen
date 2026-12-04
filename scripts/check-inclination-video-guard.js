@@ -269,6 +269,14 @@ check(
   pp.includes("imageTotal > 0")
 );
 
+// Die LoRA-Treffer duerfen die gecachten Modellzeilen nicht mutieren: die
+// Ranking-Quellen liefern ihre Zeilen aus dem Prozess-Cache, ein Mutieren
+// haette die LoRA-Bloecke dauerhaft an die Zeilen gehaengt.
+check(
+  "LoRA-Treffer mutieren die gecachten Zeilen nicht",
+  tp.includes("loraByModel") && !tp.includes("model.compatible_loras =")
+);
+
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed.`);
   process.exit(1);
