@@ -64,6 +64,18 @@ export interface ModelListResult {
   note?: string;
 }
 
+/**
+ * Ergebnis einer Video-Modellliste (HF-Haelfte von list_models source='video').
+ *
+ * `incompleteTags` nennt die Task-Seiten, die beim Abruf ausfielen. Ohne diese
+ * Info sieht eine halbe Liste vollstaendig aus — das LLM wuerde schliessen,
+ * es gebe kein image-to-video-Modell auf HF.
+ */
+export interface VideoModelList {
+  rows: ModelInfo[];
+  incompleteTags: string[];
+}
+
 export interface LoRAListResult {
   query: string;
   base_model_filter?: string;

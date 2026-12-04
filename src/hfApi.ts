@@ -1,4 +1,4 @@
-import { type ModelInfo, type LoRAInfo, type ModelSource } from "./types";
+import { type ModelInfo, type LoRAInfo, type ModelSource, type VideoModelList } from "./types";
 import { CURATED_MODELS, getCuratedEditModels } from "./curatedModels";
 import {
   getCachedProviderModels,
@@ -593,7 +593,7 @@ const HF_VIDEO_TAGS = ["text-to-video", "image-to-video"] as const;
 export async function getHfVideoModels(
   limit: number = 20,
   token?: string
-): Promise<ModelInfo[]> {
+): Promise<VideoModelList> {
   const cached = getCachedVideoModels(limit);
   if (cached) return cached;
 
@@ -603,7 +603,9 @@ export async function getHfVideoModels(
 
   const seen = new Map<string, HFModel>();
   // Pro Tag best-effort (wie fetchHfCatalog): faellt eine Seite aus, traegt
-  // die andere die Liste allein — nur beide tot werfen.
+  // die andere die Liste allein — nur beide tot werfen. Welche Seite fehlte,
+  // wird aber gemeldet: eine halbe Liste sieht sonst vollstaendig aus.
+  const failedTags: string[] = [];
   for (const tag of HF_VIDEO_TAGS) {
     try {
       const url = `${HF_API_BASE}/models?pipeline_tag=${tag}&sort=trendingScore&limit=${fetchLimit}`;
@@ -613,7 +615,7 @@ export async function getHfVideoModels(
         if (m?.id && !seen.has(m.id)) seen.set(m.id, m);
       }
     } catch {
-      // naechster Tag; erst danach entscheiden
+      failedTags.push(tag);
     }
   }
   if (seen.size === 0) {
@@ -630,11 +632,19 @@ export async function getHfVideoModels(
   const byLikes = [...seen.values()].sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0));
   const models = keepUsableModels(byLikes, limit, false, HF_VIDEO_TAGS);
 
-  const result = models.map((m) =>
-    toModelInfo(m, "video", `${m.id} — Video model (HuggingFace pipeline_tag)`)
-  );
+  const result: VideoModelList = {
+    rows: models.map((m) =>
+      toModelInfo(m, "video", `${m.id} — Video model (HuggingFace pipeline_tag)`)
+    ),
+    incompleteTags: failedTags,
+  };
 
-  setCachedVideoModels(limit, result);
+  // Eine unvollstaendige Liste wird NICHT gecacht: der naechste Aufruf soll
+  // die fehlende Seite erneut holen. Sonst fehlten die Modelle eines Tags 12h
+  // lang, ohne dass irgendetwas darauf hinwies.
+  if (failedTags.length === 0) {
+    setCachedVideoModels(limit, result);
+  }
   return result;
 }
 

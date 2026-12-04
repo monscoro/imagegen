@@ -1,5 +1,5 @@
 import { text, tool, type Tool, type ToolCallContext, type ToolsProvider } from "@lmstudio/sdk";
-import type { ModelInfo } from "./types";
+import type { ModelInfo, VideoModelList } from "./types";
 
 /**
  * Argumente der geteilten image_edit-Kernfunktion. `image_edit` und
@@ -1881,6 +1881,8 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
         ctx.status(`Fetching ${source} models...`);
 
         let models;
+        /** Hinweis auf eine unvollstaendige Quelle (z.B. halbe HF-Video-Liste). */
+        let videoIncompleteNote: string | undefined;
         switch (source) {
           case "curated":
             models = getCuratedModels();
@@ -1920,7 +1922,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             // (Provider-anreichert, Vorschein auf das kuenftige HF-Backend).
             // Jede Haelfte faellt eigenstaendig aus: HF-Fehler duerfen die
             // Pollinations-Rows nicht mitreissen und umgekehrt (dort via null).
-            let hfVideo: ModelInfo[] = [];
+            let hfVideo: VideoModelList = { rows: [], incompleteTags: [] };
             try {
               hfVideo = await getHfVideoModels(limit, token || undefined);
             } catch {
@@ -1928,8 +1930,15 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             }
             models = [
               ...buildPollinationsVideoRows(await loadPollinationsVideoCapabilities()),
-              ...hfVideo,
+              ...hfVideo.rows,
             ];
+            // Unvollstaendige HF-Haelfte kennzeichnen: sonst schliesst das
+            // LLM aus der halben Liste, es gebe z.B. kein image-to-video-Modell.
+            if (hfVideo.incompleteTags.length > 0) {
+              videoIncompleteNote =
+                `HF video list incomplete — the ${hfVideo.incompleteTags.join(", ")} page(s) ` +
+                "failed to load, so models of that kind are missing from the HF half.";
+            }
             break;
           }
           default:
@@ -2132,6 +2141,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
             return row;
           }),
           ...(referenceNote ? { reference_note: referenceNote } : {}),
+          ...(videoIncompleteNote ? { list_incomplete: videoIncompleteNote } : {}),
           ...(catalogExtras
             ? {
                 catalog_extras: {

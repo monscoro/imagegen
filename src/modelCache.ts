@@ -1,21 +1,21 @@
-import { type ModelInfo, type LoRAInfo } from "./types";
+import { type ModelInfo, type LoRAInfo, type VideoModelList } from "./types";
 
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-interface ModelCacheEntry<T = ModelInfo> {
+interface ModelCacheEntry<T = ModelInfo[]> {
   fetchedAt: number;
-  models: T[];
+  models: T;
   /** Optionale kuerzere TTL. Ein leeres Suchergebnis wird kurz gehalten. */
   ttlMs?: number;
 }
 
 interface ModelCache {
-  provider: Record<string, ModelCacheEntry>;
-  trending: Record<number, ModelCacheEntry>;
-  downloads: Record<number, ModelCacheEntry>;
-  video: Record<number, ModelCacheEntry>;
+  provider: Record<string, ModelCacheEntry<ModelInfo[]>>;
+  trending: Record<number, ModelCacheEntry<ModelInfo[]>>;
+  downloads: Record<number, ModelCacheEntry<ModelInfo[]>>;
+  video: Record<number, ModelCacheEntry<VideoModelList>>;
   /** LoRA-Suchen (Phase 2.B): Key = base_model|search|limit, kleinteilig. */
-  lora: Record<string, ModelCacheEntry<LoRAInfo>>;
+  lora: Record<string, ModelCacheEntry<LoRAInfo[]>>;
 }
 
 let cache: ModelCache = {
@@ -73,13 +73,13 @@ export function setCachedDownloadedModels(limit: number, models: ModelInfo[]): v
   };
 }
 
-export function getCachedVideoModels(limit: number): ModelInfo[] | null {
+export function getCachedVideoModels(limit: number): VideoModelList | null {
   const entry = cache.video[limit];
   if (!isCacheValid(entry ?? null)) return null;
   return entry?.models ?? null;
 }
 
-export function setCachedVideoModels(limit: number, models: ModelInfo[]): void {
+export function setCachedVideoModels(limit: number, models: VideoModelList): void {
   cache.video[limit] = {
     fetchedAt: Date.now(),
     models,
