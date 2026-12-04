@@ -43,30 +43,70 @@ interface KnownDurations {
   step?: number;
 }
 
-/** APIDOCS v0.3.0 + Live-Katalog, Stand 09/2026. Unbekannte Modelle: passthrough. */
+/**
+ * Offline-Fallback fuer die Dauer-Validierung: aus dem Live-Katalog
+ * (GET /video/models) generiert, Stand 04/2026 — 30 von 32 Katalogeinträgen
+ * mit Dauerangabe (die zwei heygen-avatar-Modelle melden keine, sie laufen
+ * als Passthrough).
+ *
+ * WICHTIG: Diese Tabelle ist nur der Fallback, wenn /video/models nicht
+ * erreichbar ist. Der Live-Katalog gewinnt pro Feld. Sie trotzdem aktuell zu
+ * halten ist Pflicht: eine veraltete Tabelle blockiert gueltige Calls
+ * (fail fast) bzw. laesst ungueltige durch — und der Fehler faellt erst auf,
+ * wenn der Katalog offline ist.
+ *
+ * Unbekannte Modelle: passthrough.
+ */
 const KNOWN_DURATIONS: Record<string, KnownDurations> = {
-  "alibaba/wan-2.7": { min: 2, max: 15 },
-  "alibaba/wan-2.6": { min: 5, max: 15, allowed: [5, 10, 15] },
-  "alibaba/wan-2.2-fast": { min: 5, max: 5, allowed: [5] },
-  "alibaba/wan-3.0": { min: 5, max: 5, allowed: [5] },
-  "bytedance/seedance-1-pro-fast": { min: 2, max: 10 },
-  "bytedance/seedance-2.0": { min: 4, max: 15 },
-  "bytedance/seedance-2.0-mini": { min: 4, max: 10 },
-  "bytedance/seedance-2.0-fast": { min: 4, max: 5 },
-  "bytedance/seedance-2.5": { min: 4, max: 4, allowed: [4] },
+  "kwaivgi/kling-v4.0-flash": { min: 3, max: 20 },
+  "bytedance/seedance-2.5-flash": { min: 4, max: 30 },
+  "kwaivgi/kling-v3.0-pro": { min: 3, max: 15 },
+  "lightricks/ltx-2.5-fast": { min: 6, max: 20, allowed: [6, 8, 10, 12, 14, 16, 18, 20] },
+  "lightricks/ltx-2.5-pro": { min: 6, max: 10, allowed: [6, 8, 10] },
+  "google/gemini-omni-1.2-flash": { min: 3, max: 15 },
+  "black-forest-labs/flux-3-max": { min: 5, max: 20 },
+  "mirelo/sfx-2.0": { min: 1, max: 120 },
+  "kandinskylab/kandinsky-6.0-lite": { min: 5, max: 5 },
+  "x-ai/grok-imagine-video-1.5-lite": { min: 1, max: 15 },
+  "heygen/heygen-video-1": { min: 5, max: 15 },
+  "minimax/minimax-h3-max": { min: 5, max: 15, allowed: [5, 10, 15] },
+  "kwaivgi/kling-v3.0-std": { min: 3, max: 15 },
   "minimax/minimax-h3-max-turbo": { min: 5, max: 15, allowed: [5, 10, 15] },
-  "minimax/minimax-h3": { min: 5, max: 5, allowed: [5] },
-  "x-ai/grok-imagine-video": { min: 1, max: 15 },
-  "x-ai/grok-imagine-video-1.5": { min: 1, max: 15 },
-  "google/veo-3.1-fast": { min: 4, max: 8, allowed: [4, 6, 8] },
   "google/gemini-omni-1.1-flash": { min: 3, max: 10 },
-  "amazon/nova-reel-v1": { min: 6, max: 120, step: 6 },
-  "prunaai/p-video": { min: 1, max: 10 },
+  "alibaba/wan-3.0": { min: 2, max: 15 },
+  "bytedance/seedance-2.0-fast": { min: 4, max: 5 },
+  "bytedance/seedance-2.0-mini": { min: 4, max: 10 },
+  "minimax/minimax-h3": { min: 5, max: 5 },
+  "bytedance/seedance-2.5": { min: 4, max: 4 },
+  "x-ai/grok-imagine-video-1.5": { min: 1, max: 15 },
   "alibaba/happyhorse-1.1": { min: 3, max: 15 },
+  "alibaba/wan-2.7": { min: 2, max: 15 },
+  "bytedance/seedance-2.0": { min: 4, max: 15 },
+  "alibaba/wan-2.2-fast": { min: 5, max: 5 },
+  "x-ai/grok-imagine-video": { min: 1, max: 15 },
+  "prunaai/p-video": { min: 1, max: 10 },
+  "alibaba/wan-2.6": { min: 5, max: 15, allowed: [5, 10, 15] },
+  "bytedance/seedance-1-pro-fast": { min: 2, max: 10 },
+  "google/veo-3.1-fast": { min: 4, max: 8, allowed: [4, 6, 8] },
 };
 
-/** resolutions[] aus dem Live-Katalog. Fehlt das Modell → passthrough. */
+/** resolutions[] aus dem Live-Katalog (Stand 04/2026). Fehlt das Modell → passthrough. */
 const KNOWN_RESOLUTIONS: Record<string, string[]> = {
+  "kwaivgi/kling-v4.0-flash": ["720p"],
+  "heygen/heygen-avatar-6": ["1080p", "2k"],
+  "heygen/heygen-avatar-6-turbo": ["1080p", "2k"],
+  "bytedance/seedance-2.5-flash": ["480p", "720p"],
+  "kwaivgi/kling-v3.0-pro": ["1080p"],
+  "lightricks/ltx-2.5-fast": ["720p", "1080p", "2k", "4k"],
+  "lightricks/ltx-2.5-pro": ["720p", "1080p"],
+  "google/gemini-omni-1.2-flash": ["720p", "360p", "1080p", "4k"],
+  "black-forest-labs/flux-3-max": ["720p", "1080p"],
+  "mirelo/sfx-2.0": ["source"],
+  "kandinskylab/kandinsky-6.0-lite": ["480p"],
+  "x-ai/grok-imagine-video-1.5-lite": ["720p", "480p", "1080p"],
+  "heygen/heygen-video-1": ["480p", "768p"],
+  "minimax/minimax-h3-max": ["480p", "768p", "1080p"],
+  "kwaivgi/kling-v3.0-std": ["720p"],
   "minimax/minimax-h3-max-turbo": ["480p", "768p", "1080p"],
   "google/gemini-omni-1.1-flash": ["720p", "360p", "1080p", "4k"],
   "alibaba/wan-3.0": ["480p", "720p", "1080p"],
@@ -75,8 +115,13 @@ const KNOWN_RESOLUTIONS: Record<string, string[]> = {
   "minimax/minimax-h3": ["480p", "768p", "2k"],
   "bytedance/seedance-2.5": ["480p", "720p"],
   "x-ai/grok-imagine-video-1.5": ["720p", "480p", "1080p"],
+  "alibaba/happyhorse-1.1": ["720p"],
   "alibaba/wan-2.7": ["720p", "1080p"],
+  "bytedance/seedance-2.0": ["720p"],
+  "alibaba/wan-2.2-fast": ["480p"],
+  "x-ai/grok-imagine-video": ["720p"],
   "prunaai/p-video": ["720p", "1080p"],
+  "alibaba/wan-2.6": ["720p"],
   "bytedance/seedance-1-pro-fast": ["720p", "480p", "1080p"],
   "google/veo-3.1-fast": ["720p", "1080p"],
 };
@@ -87,33 +132,60 @@ const KNOWN_ASPECTS: Record<string, string[]> = {
   "minimax/minimax-h3": ["16:9"],
 };
 
-/** Modelle mit end_frame in video_capabilities (Live-Katalog). */
+/**
+ * Modelle mit end_frame in video_capabilities (Live-Katalog, Stand 04/2026 —
+ * 18 von 32 Modellen). Nur Fallback, wenn der Katalog das Feld nicht liefert.
+ */
 const END_FRAME_MODELS = new Set([
+  "bytedance/seedance-2.5-flash",
+  "kwaivgi/kling-v3.0-pro",
+  "lightricks/ltx-2.5-fast",
+  "lightricks/ltx-2.5-pro",
+  "google/gemini-omni-1.2-flash",
+  "black-forest-labs/flux-3-max",
+  "minimax/minimax-h3-max",
+  "kwaivgi/kling-v3.0-std",
   "minimax/minimax-h3-max-turbo",
   "google/gemini-omni-1.1-flash",
   "alibaba/wan-3.0",
   "bytedance/seedance-2.0-fast",
   "bytedance/seedance-2.0-mini",
   "bytedance/seedance-2.5",
-  "bytedance/seedance-2.0",
   "alibaba/wan-2.7",
+  "bytedance/seedance-2.0",
   "alibaba/wan-2.2-fast",
   "google/veo-3.1-fast",
 ]);
 
-/** Modelle mit audio_output in video_capabilities (Live-Katalog). */
+/**
+ * Modelle mit audio_output in video_capabilities (Live-Katalog, Stand 04/2026 —
+ * 26 von 32 Modellen). Nur Fallback, wenn der Katalog das Feld nicht liefert.
+ */
 const AUDIO_CAPABLE_MODELS = new Set([
+  "kwaivgi/kling-v4.0-flash",
+  "heygen/heygen-avatar-6",
+  "heygen/heygen-avatar-6-turbo",
+  "bytedance/seedance-2.5-flash",
+  "kwaivgi/kling-v3.0-pro",
+  "lightricks/ltx-2.5-fast",
+  "lightricks/ltx-2.5-pro",
+  "google/gemini-omni-1.2-flash",
+  "black-forest-labs/flux-3-max",
+  "mirelo/sfx-2.0",
+  "kandinskylab/kandinsky-6.0-lite",
+  "heygen/heygen-video-1",
+  "minimax/minimax-h3-max",
+  "kwaivgi/kling-v3.0-std",
   "minimax/minimax-h3-max-turbo",
-  "minimax/minimax-h3",
   "google/gemini-omni-1.1-flash",
   "alibaba/wan-3.0",
-  "alibaba/wan-2.7",
-  "alibaba/wan-2.6",
   "bytedance/seedance-2.0-fast",
   "bytedance/seedance-2.0-mini",
-  "bytedance/seedance-2.5",
-  "bytedance/seedance-2.0",
+  "minimax/minimax-h3",
   "x-ai/grok-imagine-video-1.5",
+  "alibaba/wan-2.7",
+  "bytedance/seedance-2.0",
+  "alibaba/wan-2.6",
   "google/veo-3.1-fast",
 ]);
 
@@ -143,9 +215,13 @@ import { videoRatePoints } from "./videoCost";
 /**
  * Leeres `resolution` -> guenstigste unterstuetzte Aufloesung des Modells.
  *
- * Ohne Tarifdaten (provider-billed) faellt der Katalog-Default
- * (pricing_default_label) zurueck, danach die erste unterstuetzte
- * Aufloesung. Bewusst NICHT "480p": das ist bei seedance richtig, aber bei
+ * Reihenfolge: guenstigster Tarif aus dem Katalog (live), dann der
+ * Katalog-Default (pricing_default_label), dann die kleinste Aufloesung der
+ * Leiter (480p < 720p < 1080p < 2k < 4k — die Leiter ist auch eine
+ * Preisleiter). Ohne Katalog (Offline) greift die Leiter, damit derselbe
+ * Aufruf online wie offline dasselbe billige Ergebnis bekommt.
+ *
+ * Bewusst NICHT "480p": das ist bei seedance richtig, aber bei
  * grok-imagine-video (nur 720p) ein Fehler, und ein fixer Default laege
  * genau an der Stelle, an der das LLM denkt, es sei alles in Ordnung.
  */
@@ -162,7 +238,17 @@ function defaultResolution(
     const label = cap.pricing_default_label;
     if (label && resolutions.includes(label)) return label;
   }
-  return resolutions[0];
+  return [...resolutions].sort((a, b) => resolutionWeight(a) - resolutionWeight(b))[0] ?? "";
+}
+
+/** Groessenordnung einer Aufloesung fuer den Vergleich: 480p < 720p < 2k < 4k. */
+function resolutionWeight(label: string): number {
+  const p = label.match(/^(\d+)p$/i);
+  if (p) return Number(p[1]);
+  const k = label.match(/^(\d+)k$/i);
+  if (k) return Number(k[1]) * 1000;
+  // Ohne Groessenangabe ("source") ans Ende der Leiter.
+  return Number.MAX_SAFE_INTEGER;
 }
 
 /**

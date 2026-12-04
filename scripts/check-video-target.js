@@ -152,6 +152,18 @@ const unknown = resolve({ modelId: "some/new-model", resolution: "480p", duratio
 eq("unbekanntes Modell laeuft durch", unknown.model, "some/new-model");
 check("unbekanntes Modell blockiert nicht", unknown.resolution === "480p");
 
+// --- 6) Offline-Fallback (Katalog nicht erreichbar) --------------------------
+// Ohne Live-Katalog gilt die statische Tabelle. Sie muss dieselbe billige
+// Aufloesung liefern wie der Live-Pfad — sonst rendert ein Offline-Call
+// ungeplant in 720p und kostet das Doppelte.
+const offline = (over) => resolveVideoTarget({ ...base, ...over });
+eq("offline: draft-Tier loest 480p auf (guenstigste Leiter)",
+  offline({ tier: "draft" }).resolution, "480p");
+eq("offline: final-Tier loest 720p auf",
+  offline({ tier: "final" }).resolution, "720p");
+eq("offline: standard-Tier loest 480p auf",
+  offline({ tier: "standard" }).resolution, "480p");
+
 if (failures > 0) {
   console.error(`\n${failures} Video-Target-Check(s) fehlgeschlagen.`);
   process.exit(1);
