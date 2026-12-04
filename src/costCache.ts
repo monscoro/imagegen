@@ -20,7 +20,6 @@ import {
 
 export interface CostEntry {
   cost: string;
-  rawTokens: number;
 }
 
 function formatCost(tokens: number): string {
@@ -30,17 +29,17 @@ function formatCost(tokens: number): string {
 }
 
 const HF_COSTS: Record<string, CostEntry> = {
-  "black-forest-labs/FLUX.1-dev": { cost: "free (license needed)", rawTokens: 0 },
-  "black-forest-labs/FLUX.1-schnell": { cost: "free", rawTokens: 0 },
-  "black-forest-labs/FLUX.1-Krea-dev": { cost: "free (license needed)", rawTokens: 0 },
-  "krea/Krea-2-Turbo": { cost: "free", rawTokens: 0 },
-  "Qwen/Qwen-Image-2512": { cost: "free", rawTokens: 0 },
-  "stabilityai/stable-diffusion-xl-base-1.0": { cost: "free", rawTokens: 0 },
-  "stabilityai/stable-diffusion-3.5-large": { cost: "free (gated)", rawTokens: 0 },
-  "Tongyi-MAI/Z-Image-Turbo": { cost: "free", rawTokens: 0 },
-  "black-forest-labs/FLUX.2-dev": { cost: "free (license needed)", rawTokens: 0 },
-  "black-forest-labs/FLUX.1-Kontext-dev": { cost: "free (license needed)", rawTokens: 0 },
-  "Qwen/Qwen-Image-Edit": { cost: "free", rawTokens: 0 },
+  "black-forest-labs/FLUX.1-dev": { cost: "free (license needed)" },
+  "black-forest-labs/FLUX.1-schnell": { cost: "free" },
+  "black-forest-labs/FLUX.1-Krea-dev": { cost: "free (license needed)" },
+  "krea/Krea-2-Turbo": { cost: "free" },
+  "Qwen/Qwen-Image-2512": { cost: "free" },
+  "stabilityai/stable-diffusion-xl-base-1.0": { cost: "free" },
+  "stabilityai/stable-diffusion-3.5-large": { cost: "free (gated)" },
+  "Tongyi-MAI/Z-Image-Turbo": { cost: "free" },
+  "black-forest-labs/FLUX.2-dev": { cost: "free (license needed)" },
+  "black-forest-labs/FLUX.1-Kontext-dev": { cost: "free (license needed)" },
+  "Qwen/Qwen-Image-Edit": { cost: "free" },
 };
 
 /** Preise aus dem (gecachten) Live-Katalog. Wirft nie: HF-only bleibt nutzbar. */
@@ -59,7 +58,7 @@ async function pollinationsCosts(): Promise<Record<string, CostEntry>> {
       const raw = model.pricing?.completionImageTokens;
       const cost = typeof raw === "number" ? raw : parseFloat(String(raw ?? ""));
       if (isNaN(cost)) continue;
-      costs[model.name] = { cost: formatCost(cost), rawTokens: cost };
+      costs[model.name] = { cost: formatCost(cost) };
     }
   } catch {
     // Katalog nicht erreichbar — HF-Preise reichen, Pollinations-Kosten bleiben leer.
@@ -82,10 +81,6 @@ export function getHfCosts(): Record<string, CostEntry> {
 
 export async function getPollinationsCostMap(): Promise<Record<string, CostEntry>> {
   return pollinationsCosts();
-}
-
-export async function getAllCosts(): Promise<Record<string, CostEntry>> {
-  return { ...HF_COSTS, ...(await pollinationsCosts()) };
 }
 
 /**

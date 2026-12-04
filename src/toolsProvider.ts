@@ -113,7 +113,6 @@ import {
   getActiveScopeKey as getProfileScopeKey,
 } from "./directiveStore";
 import {
-  type WorkingDirCapable,
   workingDirLabel,
   NO_WORKING_DIR_KEY,
 } from "./workspace";
@@ -405,17 +404,20 @@ const INCLINATION_TOOLS = new Set([
  * aktuellen Chats. Beide Stores teilen sich denselben Bucket-Key; jeder merkt
  * sich, ob sein Key vom letzten Aufruf abweicht, und laedt dann neu.
  *
- * Ohne ctx fliessen die Stores auf den vom PromptPreprocessor gemeldeten
- * Key (siehe workspace.ts) — Tools bekommen den Working Dir vom SDK nicht
- * durchgereicht.
+ * Der Working Dir kommt NICHT von hier: der SDK reicht ihn an Tool-Calls nicht
+ * durch (ToolCallContext hat nur status/warn/signal/callId). Der
+ * PromptPreprocessor kennt ihn, setzt ihn pro Turn als Broker (workspace.ts)
+ * und laeuft vor den Tools — deshalb binden die Stores hier immer ueber den
+ * gemeldeten Key. Ein ctx-Parameter waere eine Attrappe: er koennte nie
+ * befuellt werden.
  */
-function bindInclinationScope(ctx?: WorkingDirCapable | null): string {
+function bindInclinationScope(): string {
   // Beide Stores bekommen dasselbe Argument und `resolveWorkingDirKey` ist
   // deterministisch — die zurueckgegebenen Keys sind identisch, ein
   // Nachpruefen ist damit gegenstandslos. Beide muessen aber aufgerufen
   // werden: jeder merkt sich seinen eigenen letzten Key und laedt nur dann neu.
-  bindProfileScope(ctx ?? null);
-  return bindRecordScope(ctx ?? null);
+  bindProfileScope(null);
+  return bindRecordScope(null);
 }
 
 function safe_impl<T extends Record<string, unknown>>(
@@ -1943,7 +1945,7 @@ export const toolsProvider: ToolsProvider = async (ctl) => {
           .min(5)
           .max(50)
           .default(20)
-          .describe("Maximum number of models (only for provider/trending/downloads/video; ignored for curated/pollinations). 'limit' caps the HF half; the Pollinations half of 'video' always lists all live models (~18, stable size). Filtering (quantizations, LoRAs, pre-SDXL, models without live provider) may return fewer — see requested_limit/returned."),
+          .describe("Maximum number of models (only for provider/trending/downloads/video; ignored for curated/pollinations). 'limit' caps the HF half; the Pollinations half of 'video' always lists all live models (count in video_catalog_cache.models — it moves with the catalog). Filtering (quantizations, LoRAs, pre-SDXL, models without live provider) may return fewer — see requested_limit/returned."),
         include_loras: z.boolean()
           .default(false)
           .describe("Include compatible LoRAs per model (HF image sources only, skipped for source='pollinations'/'video'; slower, needs API calls)."),
