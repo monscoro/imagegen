@@ -20,6 +20,13 @@ const outDir = path.join(__dirname, "..");
 // Isolation wuerde der Test die echte Nutzerablage (~/.cache/image-gen)
 // anfassen — die anderen Test-Skripte machen es genauso.
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "image-gen-tools-smoke-"));
+const cleanup = () => {
+  try {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  } catch {
+    // Temp-Reste sind kein Testfehler
+  }
+};
 process.env.IMAGE_GEN_CACHE_DIR = path.join(tmpRoot, "cache");
 
 const built = path.join(outDir, "toolsProvider.js");
@@ -100,10 +107,11 @@ const ctl = {
     editText.includes("grok-imagine-image-2.0"));
 
   if (failures > 0) {
+    cleanup();
     console.error(`\n${failures} Tool-Smoke-Check(s) fehlgeschlagen.`);
     process.exit(1);
   }
-  console.log(`\nAll tool-smoke checks passed (${tools.length} tools).`);
+  console.log(`\nTool-Satz vollstaendig (${tools.length} tools).`);
 
   // Config-Schalter: enableVideo=false muss generate_video aus dem Set nehmen,
   // die Inclination-Tools aber nicht (sie haben einen eigenen Schalter).
@@ -127,4 +135,15 @@ const ctl = {
     "enableVideo=false laesst list_models (Browsing) stehen",
     withoutVideo.some((t) => t.name === "list_models")
   );
+
+  // Abfrage UNBEDINGT ans Ende: die Schalter-Checks oben liefen frueher nach
+  // der Fehler-Abfrage — ein FAIL dort beendete den Prozess mit Exit 0 und
+  // test:tools meldete gruen, obwohl die Schalter-Logik defekt war.
+  if (failures > 0) {
+    cleanup();
+    console.error(`\n${failures} Tool-Smoke-Check(s) fehlgeschlagen.`);
+    process.exit(1);
+  }
+  cleanup();
+  console.log("\nAll tool-smoke checks passed.");
 })();
