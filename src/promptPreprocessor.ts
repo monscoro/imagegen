@@ -142,7 +142,43 @@ function stripInclinationRules(rules: string): string {
   return out.join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
-/** Scope-Split: "both" steht in beiden Bloecken (muss motion-safe formuliert sein). */
+/** Scope-Split: "both" steht in beiden Bloecken (Motion-Anteile werden automatisch in den VIDEO-Block verschoben). */
+/**
+ * Teilt einen Eintrag an seinem "Motion:"-Teil. Der Motion-Anteil gehoert in
+ * den VIDEO-Block: im IMAGE-Block wuerde er Bewegungs- und Dauervokabular in
+ * ein Standbild-Prompt ziehen (genau die Cross-Contamination, die der
+ * Scope-Split verhindern soll — die Ballerina-Records enden fast alle mit
+ * "Motion: ..."). Ohne "Motion:"-Marker bleibt der Text ungeteilt.
+ */
+function splitMotion(content: string): { still: string; motion: string } {
+  const m = /\bMotion\s*:/.exec(content);
+  if (!m || m.index === undefined) return { still: content, motion: "" };
+  return { still: content.slice(0, m.index).trim(), motion: content.slice(m.index).trim() };
+}
+
+/**
+ * Stimmungsprompt fuer den IMAGE-Block: bei scope "both" OHNE Motion-Anteil
+ * (Hinweis auf den VIDEO-Block), sonst vollstaendig. Wenn kein VIDEO-Block
+ * entsteht (video aus), bleibt der ganze Text erhalten — Inhalt darf nicht
+ * verloren gehen.
+ */
+function imagePromptFor(
+  content: string,
+  scope: string | undefined,
+  videoEnabled: boolean
+): string {
+  if (scope !== "both" || !videoEnabled) return content;
+  const { still, motion } = splitMotion(content);
+  if (!motion) return content;
+  return `${still || content} (Motion-Anteil: siehe VIDEO-Block)`;
+}
+
+/** Motion-Anteil fuer die "both"-Verweise im VIDEO-Block. */
+function motionRefFor(content: string): string {
+  const { motion } = splitMotion(content);
+  return motion ? `\n${motion}` : "";
+}
+
 function buildActiveDirectiveBlock(
   includeBallerina = true,
   videoEnabled = true
@@ -179,15 +215,15 @@ function buildActiveDirectiveBlock(
     const videoTotal = videoAll.profiles.length + videoAll.records.length;
     if (imageTotal === 0 && videoTotal === 0) return "";
     const fmtProfile = (a: (typeof actives)[number]) =>
-      `Name: ${a.id} — ${a.description}\nStimmungsprompt: ${a.prompt}\nQuelle: ${a.source}${a.readonly ? " (read-only)" : ""}${a.scope ? ` (scope ${a.scope})` : ""}`;
+      `Name: ${a.id} — ${a.description}\nStimmungsprompt: ${imagePromptFor(a.prompt, a.scope, videoEnabled)}\nQuelle: ${a.source}${a.readonly ? " (read-only)" : ""}${a.scope ? ` (scope ${a.scope})` : ""}`;
     const fmtRecord = (r: (typeof activeRecords)[number]) =>
-      `Name: ${r.book}/${r.id} (aspect ${r.aspect}) — ${r.keys.slice(0, 4).join(", ")}\nStimmungsprompt: ${r.content}\nQuelle: library/${r.book}${r.readonly ? " (read-only)" : ""}${r.scope ? ` (scope ${r.scope})` : ""}`;
+      `Name: ${r.book}/${r.id} (aspect ${r.aspect}) — ${r.keys.slice(0, 4).join(", ")}\nStimmungsprompt: ${imagePromptFor(r.content, r.scope, videoEnabled)}\nQuelle: library/${r.book}${r.readonly ? " (read-only)" : ""}${r.scope ? ` (scope ${r.scope})` : ""}`;
     // Kurzform fuer scope="both": Identitaet + Ort des Volltexts. "Keys" bzw.
     // Stimmungsprompt fehlen bewusst — der Verweis traegt die Information.
     const fmtProfileRef = (a: (typeof actives)[number]) =>
-      `Name: ${a.id} — ${a.description} (Stimmungsprompt: siehe IMAGE-Block, scope ${a.scope})`;
+      `Name: ${a.id} — ${a.description} (Stimmungsprompt: siehe IMAGE-Block, scope ${a.scope})${motionRefFor(a.prompt)}`;
     const fmtRecordRef = (r: (typeof activeRecords)[number]) =>
-      `Name: ${r.book}/${r.id} (aspect ${r.aspect}) — ${r.keys.slice(0, 4).join(", ")} (Stimmungsprompt: siehe IMAGE-Block, scope ${r.scope})`;
+      `Name: ${r.book}/${r.id} (aspect ${r.aspect}) — ${r.keys.slice(0, 4).join(", ")} (Stimmungsprompt: siehe IMAGE-Block, scope ${r.scope})${motionRefFor(r.content)}`;
     let out = "";
     if (imageTotal > 0) {
       const sections = [...imageProfiles.map(fmtProfile), ...imageRecords.map(fmtRecord)].join("\n---\n");
@@ -197,7 +233,7 @@ function buildActiveDirectiveBlock(
       // etwas, das nicht da ist. (videoTotal>0 deckt beide Faelle ab.)
       const motionNote =
         videoEnabled && videoTotal > 0
-          ? " Einträge mit scope 'video'/'both' sind unten im VIDEO-Block separat für motion/cuts aufgeführt — dort gelten sie als Bewegungsbeschreibung. Alle scope 'image'-Einträge bleiben Standbilder."
+          ? " Einträge mit scope 'both' stehen hier ohne Motion-Anteil, scope 'video'-Einträge nur unten im VIDEO-Block aufgeführt — dort gelten sie als Bewegungsbeschreibung. Alle scope 'image'-Einträge bleiben Standbilder."
           : "";
       out += `\n\n== ACTIVE IMAGE SYSTEM PROMPT ==\n${stackingNote}${sections}\nAnweisung: Wende die aktiven Stimmungsprompts indirekt an wenn du generate_image/image_edit/compose_images prompts formulierst (Mood, Kunststil, Ausrichtung, Inszenierung). Verwebe sie stilistisch, nicht als stures Präfix.${motionNote}`;
     }
@@ -214,7 +250,7 @@ function buildActiveDirectiveBlock(
       // Der IMAGE-Block kann fehlen (rein scope-"video"-Eintraege) — dann darf
       // hier nicht auf ihn verwiesen werden.
       const bothRef =
-        imageTotal > 0
+        bothProfiles.length + bothRecords.length > 0
           ? " — auch die im IMAGE-Block referenzierten (scope 'both')"
           : "";
       out += `\n\n== ACTIVE VIDEO CHOREOGRAPHY ==\n${stackingNote}${sections}\nAnweisung: Diese Einträge${bothRef} färben generate_video motion/cuts, als reine Bewegungsbeschreibung (Kamera + Subjekt, durationsskaliert). Übernehme daraus keine Still-Fotografie-Begriffe, Komposition oder Bildstil; die motion entsteht aus dem Startframe, nicht aus diesen Texten.`;

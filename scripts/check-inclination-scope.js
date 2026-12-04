@@ -178,6 +178,22 @@ const preNone = preCtl(() => { throw new Error("not attached to a working direct
     outB.includes("interaction") && !outB.includes("pose-action"),
     outB.includes("pose-action") ? "Stack aus A wandert mit" : "interaction fehlt");
 
+  // --- 8c) Scope "both": Motion-Anteil gehoert in den VIDEO-Block -----------
+  // class-arc endet mit "Motion: pro Station ein Cut." — im IMAGE-Block zoege
+  // das Bewegungsvokabular in ein Standbild-Prompt (genau die
+  // Cross-Contamination, die der Scope-Split verhindern soll).
+  const VID_BLOCK = "== ACTIVE VIDEO CHOREOGRAPHY ==";
+  const hasVid = outA.includes(VID_BLOCK);
+  const imgPart = hasVid ? outA.slice(outA.indexOf(IMG_BLOCK), outA.indexOf(VID_BLOCK)) : outA;
+  const vidPart = hasVid ? outA.slice(outA.indexOf(VID_BLOCK)) : "";
+  check("VIDEO-Block entsteht fuer den scope-'both'-Record", hasVid, "kein VIDEO-Block");
+  check("IMAGE-Block enthaelt den Motion-Anteil nicht", !imgPart.includes("Motion:"),
+    imgPart.includes("Motion:") ? "Motion: steht im IMAGE-Block" : "");
+  check("VIDEO-Block traegt den Motion-Anteil", vidPart.includes("Motion: pro Station ein Cut."),
+    vidPart.slice(0, 120));
+  check("IMAGE-Block behaelt den Still-Anteil", imgPart.includes("Stationen"),
+    "Still-Anteil fehlt");
+
   // --- 9) Globaler Altstand wird nicht uebernommen ----------------------------
   // Frisches Verzeichnis: dort gibt es keine Stack-Datei, also muss der Stack
   // leer sein, egal was die globale directives.json behauptet.
