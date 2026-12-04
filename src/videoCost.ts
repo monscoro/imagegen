@@ -23,7 +23,12 @@ import type { PollinationsVideoModelCapabilities } from "./pollinations";
 export function parsePollenRate(raw: unknown): number | undefined {
   if (typeof raw === "number") return Number.isFinite(raw) ? raw : undefined;
   if (typeof raw !== "string") return undefined;
-  const n = Number(raw.trim());
+  // Leerer/whitespace-String ist KEIN Preis: Number("") === 0 wuerde hier
+  // "gratis" melden (0 pollen/s), obwohl einfach nichts angegeben ist — die
+  // Zeile duerfte dann als guenstigste Aufloesung gewaehlt werden.
+  const t = raw.trim();
+  if (!t) return undefined;
+  const n = Number(t);
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 

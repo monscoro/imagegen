@@ -196,6 +196,27 @@ check(
   estimateVideoCost(unlabeled, { rendered: 1, requested: 1, duration: 2, resolution: "1080p" })
 );
 
+// Leerer Preis-String im Katalog ("" statt fehlendem Feld): das ist "kein
+// Preis", nicht "gratis" — ein 0-Tarif wuerde als guenstigste Aufloesung
+// gewaehlt und als "~0 pollen" versprochen.
+const emptyPrice = {
+  name: "empty-price",
+  pricing: { currency: "pollen", completionVideoSeconds: "" },
+  pricing_default_label: "720p",
+  resolutions: ["720p"],
+};
+eq(
+  "leerer Preis-String erzeugt keinen 0-Tarif",
+  formatVideoPricing(emptyPrice),
+  "provider-billed (720p; no fixed pollen/s)"
+);
+check(
+  "leerer Preis-String ergibt kein ~0-pollen-Versprechen",
+  estimateVideoCost(emptyPrice, { rendered: 1, requested: 1, duration: 2, resolution: "720p" })
+    .includes("provider-billed"),
+  estimateVideoCost(emptyPrice, { rendered: 1, requested: 1, duration: 2, resolution: "720p" })
+);
+
 // --- 3) Preis-Parsing -------------------------------------------------------
 
 check("Preise als String werden geparst", parsePollenRate("0.021021") === 0.021021);
@@ -203,6 +224,10 @@ check("Preise als Zahl bleiben erhalten", parsePollenRate(0.07) === 0.07);
 check("Unsinn wird verworfen", parsePollenRate("abc") === undefined);
 check("Fehlender Preis wird verworfen", parsePollenRate(undefined) === undefined);
 check("Negativer Preis wird verworfen", parsePollenRate("-1") === undefined);
+// Leerer String ist "kein Preis", NICHT "gratis" (Number("") === 0).
+check("Leerer Preis-String wird verworfen", parsePollenRate("") === undefined);
+check("Whitespace-Preis-String wird verworfen", parsePollenRate("   ") === undefined);
+check("Explizite 0 bleibt ein gueltiger Tarif", parsePollenRate("0") === 0);
 eq("Tarifformat ist kompakt", formatPollenRate(0.0099225), "0.00992");
 eq("Tarifformat rundet auf 3 signifikante Stellen", formatPollenRate(0.021021), "0.021");
 
